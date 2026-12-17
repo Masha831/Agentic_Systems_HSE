@@ -15,6 +15,9 @@ window.API = (function () {
   }
   return {
     liveUrl: (sid) => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/stories/${encodeURIComponent(sid)}/transcribe/live`,
+    discovery: (sid, entry) => req('POST', '/api/stories/' + encodeURIComponent(sid) + '/discoveries', entry),
+    compare: (sid, version) => req('POST', '/api/stories/' + encodeURIComponent(sid) + '/compare', {version}),
+    assistant: (sid, question, previous) => req('POST', '/api/stories/' + encodeURIComponent(sid) + '/assistant', {question, previous}),
     health: () => req('GET', '/api/health'),
     state: () => req('GET', '/api/state'),
     createStory: (s) => req('POST', '/api/stories', s),               // {type,title,about,narrator,relation,cover}
@@ -32,7 +35,11 @@ window.API = (function () {
     assemble: (sid) => req('POST', `/api/stories/${sid}/chapters`),     // → {chapterId,chapter,story}
     trace: (sid) => req('GET', `/api/stories/${sid}/trace`),
     patch: (coll, id, body) => req('PATCH', `/api/${coll}/${id}`, body), // coll: people|places|chapters|sources|events|stories
-    upload(file) { const f = new FormData(); f.append('file', file); return req('POST', '/api/uploads', f, true); }, // → {src,w,h,alt,analysis}; original saved even if analysis unavailable
-    ttsUrl: (text) => `/api/tts?text=${encodeURIComponent(text)}`
+    upload(file, story) { const f = new FormData(); f.append('file', file); if (story) f.append('gallery_story', story); return req('POST', '/api/uploads', f, true); }, // → {src,w,h,alt,analysis}; original saved even if analysis unavailable
+    async narrate(text, signal) {
+      const r = await fetch('/api/tts', {method:'POST', signal, headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})});
+      if (!r.ok) throw Error('Озвучка недоступна');
+      return r.blob();
+    }
   };
 })();

@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from . import config
 
-KINDS = ("story", "person", "place", "event", "source", "chapter")
+KINDS = ("story", "person", "place", "event", "source", "chapter", "discovery")
 
 _lock = threading.Lock()
 _conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
@@ -97,6 +97,7 @@ def state() -> dict[str, Any]:
     stories = list(list_("story").values())
     stories.reverse()  # новые сверху
     return {
+        "discoveries": list_("discovery"),
         "user": d["user"],
         "types": d["types"],
         "stories": stories,

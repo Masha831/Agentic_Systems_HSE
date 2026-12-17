@@ -43,6 +43,7 @@
     events: clone(D.events),
     sources: clone(D.sources),
     chapters: clone(D.chapters),
+    discoveries: clone(D.discoveries || {}),
     fresh: new Set(),
     filter: 'all',
     scroll: {},
@@ -235,6 +236,7 @@
         <p class="lead">Рассказывайте голосом — агент задаст вопросы, найдёт людей, места и события и соберёт из ответов главы.</p>
       </header>
       ${contHTML}
+      ${discover.home()}
       <section class="section" aria-labelledby="storiesTitle">
         <div class="section-head">
           <h2 id="storiesTitle">Ваши истории</h2>
@@ -258,12 +260,14 @@
     const tabs = [
       ['talk', 'i-mic', 'Разговор'],
       ['chapter', 'i-book', 'Главы'],
-      ['archive', T.primary === 'places' ? 'i-pin' : 'i-users', T.archive]
+      ['archive', T.primary === 'places' ? 'i-pin' : 'i-users', T.archive],
+      ['discover', 'i-star-pomnu', 'Открытия']
     ];
     const tabsHTML = tabs.map(([v, ic, label]) => `<a class="tab" href="#/s/${s.id}/${v}"${r.view === v ? ' aria-current="page"' : ''}>${icon(ic)}<span>${esc(label)}</span></a>`).join('');
     let body;
     if (r.view === 'chapter') body = chapterHTML(s, r.sub);
     else if (r.view === 'archive') body = archiveHTML(s, r.sub);
+    else if (r.view === 'discover') body = discover.html(s, r.sub, r.chapter);
     else body = talkHTML(s);
     return `<div class="page">
       <header class="story-head">
@@ -286,7 +290,7 @@
   function talkHTML(s) {
     const t = s.talk;
     const q = currentQuestion(s);
-    const answered = t.turns.filter((x) => x.src).length;
+    const answered = t.turns.filter((x) => x.src && !S.sources[x.src]?.intro).length;
     const dis = locked(t) ? ' disabled' : '';
     const actions = `
       <div class="talk-actions">
@@ -295,7 +299,7 @@
         <button class="btn btn-ghost" type="button" data-action="attach"${dis}>${icon('i-image')}<span>${t.photo ? 'Заменить фото' : 'Прикрепить фото'}</span></button>
         <div class="finish-wrap">
           <button class="btn btn-primary" type="button" data-action="finish"${answered && !locked(t) ? '' : ' disabled'}${answered ? '' : ' aria-describedby="finishHelp"'}>${icon('i-book')}<span>Завершить и собрать главу</span></button>
-          ${answered ? '' : '<p class="help" id="finishHelp">Ответьте хотя бы на один вопрос — тогда из разговора получится глава.</p>'}
+          ${answered ? '' : '<p class="help" id="finishHelp">После знакомства сохраните хотя бы один ответ для главы.</p>'}
         </div>
       </div>`;
     return `<div class="talk">
@@ -311,7 +315,7 @@
 
   function sessionBarHTML(s) {
     const t = s.talk;
-    const answered = t.turns.filter((x) => x.src).length;
+    const answered = t.turns.filter((x) => x.src && !S.sources[x.src]?.intro).length;
     const pend = s.clarify.filter((c) => !c.resolved).length;
     const ns = s.sessions.length;
     let sub;
@@ -343,7 +347,7 @@
       <div class="turn-a">
         ${x.photo ? `<img class="turn-photo" src="${esc(x.photo.src)}" width="${x.photo.w}" height="${x.photo.h}" alt="Фото, приложенное к ответу">` : ''}
         <p class="od-clamp-3">${esc(x.text)}</p>
-        <div class="od-cluster">${x.typed ? '<span class="help">Ответ текстом</span>' : voiceBtn(`turn-${tu.src}`, x.dur, 'Ваш ответ')}<button class="btn btn-ghost btn-xs" type="button" data-action="source" data-src="${esc(tu.src)}">Открыть ответ</button></div>
+        <div class="od-cluster">${!x.audio ? '<span class="help">Ответ текстом</span>' : voiceBtn(`turn-${tu.src}`, x.dur, 'Ваш ответ')}<button class="btn btn-ghost btn-xs" type="button" data-action="source" data-src="${esc(tu.src)}">Открыть ответ</button></div>
       </div>
     </li>`;
   }
@@ -359,6 +363,10 @@
       ${q.why ? `<p class="q-why">${icon('i-info', 'ico-sm')}<span>Почему спрашиваю: ${esc(q.why)}</span></p>` : ''}
       ${photo}
       ${t.photo?.analysis ? photoAnalysisHTML(t.photo.analysis) : ''}
+      <div class="voice-tools">
+        <button class="btn btn-secondary btn-sm" type="button" data-action="speak" aria-pressed="false"${['starting','recording','stopping'].includes(t.rec) ? ' disabled' : ''}>${icon('i-volume')}<span>Прослушать вопрос</span></button>
+        <span class="help" id="voiceStatus"></span>
+      </div>
       <div class="recorder" id="recorder" tabindex="-1">${recorderHTML(s)}</div>
     </section>`;
   }
@@ -380,7 +388,16 @@
     }).join('')}</ol>`;
   }
 
-  let liveStt = true; // GET /api/health → live_stt: живой текст только при ключе Yandex SpeechKit v3
+  let voiceHealth;
+  function updateVoiceStatus() {
+    const status = $('#voiceStatus');
+    if (!status) return;
+    status.textContent = !voiceHealth ? 'Проверьте доступность голосовых сервисов.' :
+      voiceHealth.stt_mock ? 'Демо распознавания · после остановки будет тестовый текст. Исправьте его перед сохранением.' :
+      liveStt ? 'Живой текст · SpeechKit. После остановки проверьте расшифровку.' :
+      'Расшифровка после остановки · ' + (voiceHealth.stt === 'elevenlabs' ? 'ElevenLabs' : 'SpeechKit');
+  }
+  let liveStt = false; // GET /api/health → live_stt: живой текст только при ключе Yandex SpeechKit v3
   function recorderHTML(s) {
     const t = s.talk;
     if (['starting', 'stopping', 'saving', 'skipping', 'uploading', 'loading'].includes(t.rec)) {
@@ -445,7 +462,7 @@
     }
     return `<div class="rec-row">
         <button class="rec-btn" type="button" data-action="rec-start" aria-label="Записать ответ">${icon('i-mic')}</button>
-        <div class="rec-text"><strong>Нажмите и расскажите</strong><span>До 5 минут за один ответ. Текст появляется во время речи; после остановки его можно исправить.</span></div>
+        <div class="rec-text"><strong>Нажмите и расскажите</strong><span>До 5 минут за один ответ. Перед сохранением можно исправить текст.</span></div>
       </div>
       <div class="rec-foot"><button class="btn btn-ghost btn-sm" type="button" data-action="rec-type">${icon('i-text')}<span>Ответить текстом</span></button><button class="btn btn-ghost btn-sm" type="button" data-action="audio-upload">${icon('i-upload')}<span>Загрузить аудио</span></button><input id="audioUpload" type="file" accept="audio/*" hidden></div>`;
   }
@@ -527,13 +544,13 @@
         <blockquote><p>«${esc(b.text)}»</p></blockquote>
         <figcaption>
           <span class="pull-by"><span class="pull-name">${esc(p ? p.name : s.narrator)}</span>${b.byNote ? `<span class="pull-note">${esc(b.byNote)}</span>` : ''}</span>
-          ${S.sources[b.src]?.typed ? '' : voiceBtn(`q-${ch.id}-${i}`, b.dur, 'Слушать запись')}
+          ${!S.sources[b.src]?.audio ? '' : voiceBtn(`q-${ch.id}-${i}`, b.dur, 'Слушать запись')}
           ${srcChip(b.src, b.text)}
         </figcaption>
       </figure>`;
     }
     if (b.t === 'fig') {
-      return `<figure class="photo"><img class="od-media" src="${esc(b.img.src)}" width="${b.img.w}" height="${b.img.h}" alt="${esc(b.img.alt)}" loading="lazy"><figcaption><span class="cap">${esc(b.caption)}</span>${b.credit ? `<span class="credit">${esc(b.credit)}</span>` : ''}</figcaption></figure>`;
+      return `<figure class="photo"><img class="od-media" src="${esc(b.img.src)}" width="${b.img.w}" height="${b.img.h}" alt="${esc(b.img.alt)}" loading="lazy"><figcaption><span class="cap">${esc(b.caption)}</span>${b.src ? srcChip(b.src) : ''}${b.credit ? `<span class="credit">${esc(b.credit)}</span>` : ''}</figcaption></figure>`;
     }
     if (b.t === 'slot') {
       return `<figure class="slot">
@@ -543,7 +560,7 @@
           <p>${esc(b.note)}</p>
           <button class="btn btn-secondary btn-sm" type="button" data-action="slot-upload" data-ch="${esc(ch.id)}" data-i="${i}">${icon('i-upload')}<span>Загрузить фото</span></button>
         </div>
-        <figcaption><span class="cap">${esc(b.caption)}</span></figcaption>
+        <figcaption><span class="cap">${esc(b.caption)}</span>${b.src ? srcChip(b.src) : ''}</figcaption>
       </figure>`;
     }
     return '';
@@ -595,6 +612,7 @@
             <p class="help">Собрано из ${n} ${plural(n, 'ответа', 'ответов', 'ответов')} · ${s.relation === 'я' ? 'рассказываете вы' : `рассказывает ${esc(s.narrator)}`}</p>
             <div class="ch-tools">
               <button class="btn btn-secondary btn-sm" type="button" data-action="toggle-edit" aria-pressed="${S.edit}">${icon(S.edit ? 'i-check' : 'i-edit')}<span>${S.edit ? 'Готово' : 'Редактировать текст'}</span></button>
+              ${ch.sources.length?`<a class="btn btn-secondary btn-sm btn-wrap" href="#/s/${s.id}/discover/cinema/${esc(ch.id)}">${icon('i-star-pomnu')}Прожить главу</a>`:''}
               <button class="btn btn-ghost btn-sm" type="button" data-action="chapter-sources" data-ch="${esc(ch.id)}">${icon('i-mic')}<span>Исходные записи · ${n}</span></button>
             </div>
             ${S.edit ? '<p class="help">Меняйте текст абзацев — цитаты и исходные записи остаются как были сказаны.</p>' : ''}
@@ -686,7 +704,7 @@
     return `<li class="sec-item">
       <span class="meta">Сессия ${x.session} · ${esc(x.date)} · ответ ${x.n}</span>
       <p class="od-clamp-3">${esc(ent ? excerpt(x.text, ent) : x.text)}</p>
-      <div class="od-cluster">${x.typed ? '' : voiceBtn(`m-${x.id}`, x.dur, 'Слушать')}<button class="btn btn-ghost btn-xs" type="button" data-action="source" data-src="${esc(x.id)}">Открыть ответ</button></div>
+      <div class="od-cluster">${!x.audio ? '' : voiceBtn(`m-${x.id}`, x.dur, 'Слушать')}<button class="btn btn-ghost btn-xs" type="button" data-action="source" data-src="${esc(x.id)}">Открыть ответ</button></div>
     </li>`;
   }
   function eventsList(evs) {
@@ -758,7 +776,7 @@
     return `
       <p class="eyebrow">Сессия ${x.session} · ${esc(x.date)} · ответ ${x.n}</p>
       <div class="src-q"><span class="label">Вопрос агента</span><p>${esc(x.q)}</p></div>
-      ${x.typed ? '<p class="help">Ответ написан текстом — записи голоса нет.</p>' : `<div>${voiceBtn(`s-${id}`, x.dur, 'Оригинальная запись')}</div>`}
+      ${!x.audio ? '<p class="help">Для этого ответа нет аудиозаписи.</p>' : `<div>${voiceBtn(`s-${id}`, x.dur, 'Оригинальная запись')}</div>`}
       ${x.photo ? `<figure style="margin:0"><img class="od-media" style="border-radius:12px" src="${esc(x.photo.src)}" width="${x.photo.w}" height="${x.photo.h}" alt="Фото, приложенное к ответу"></figure>` : ''}
       <div class="src-text"><span class="label">Расшифровка${x.edited ? ' · исправлена вами' : ''}</span><p class="read">${text}</p></div>
       ${x.correction ? `<p class="note">${icon('i-info', 'ico-sm')}<span>${esc(x.correction)}</span></p>` : ''}
@@ -849,6 +867,7 @@
   }
   function toggleVoice(btn) {
     if (V.btn === btn) { stopVoice(); return; }
+    document.querySelectorAll('audio').forEach(a=>a.pause());
     stopVoice(); stopSpeak();
     const key = btn.dataset.key;
     let url;
@@ -876,49 +895,64 @@
     audio.play().catch(failed);
   }
 
-  /* ---------- озвучка вопроса ---------- */
+  /* Одна очередь для вопроса и чтения эпизода. Прерываем и запрос, и звук. */
+  let narration = null;
   function setSpeakBtn(on) {
+    const reader = $('#p-say');
+    if (reader) {
+      reader.textContent = on ? 'Остановить чтение' : 'Прочитать вслух';
+      reader.setAttribute('aria-pressed', String(on));
+    }
     const b = $('[data-action="speak"]');
     if (!b) return;
     b.setAttribute('aria-pressed', String(on));
     $('span', b).textContent = on ? 'Остановить озвучку' : 'Прослушать вопрос';
     $('use', b).setAttribute('href', on ? '#i-stop' : '#i-volume');
   }
-  let questionAudio = null;
-  let speechToken = 0;
   function stopSpeak() {
-    speechToken += 1;
-    if (questionAudio) { questionAudio.pause(); questionAudio.onerror = null; questionAudio = null; }
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    const task = narration;
+    narration = null;
+    if (!task) return;
+    task.controller.abort();
+    if (task.audio) task.audio.pause();
+    if (task.url) URL.revokeObjectURL(task.url);
+    if (task.local) window.speechSynthesis?.cancel();
     setSpeakBtn(false);
   }
-  function speak() {
-    if (getStory(S.route.sid)?.talk.rec === 'recording') { toast('Сначала остановите запись'); return; }
-    if (questionAudio || window.speechSynthesis?.speaking) { stopSpeak(); return; }
-    const text = $('#qText')?.textContent;
+  async function speak(text = $('#qText')?.textContent) {
+    if (narration) { stopSpeak(); return; }
     if (!text) return;
-    stopVoice(); stopSpeak();
-    const token = speechToken;
-    let usedFallback = false;
+    if (getStory(S.route.sid)?.talk.rec === 'recording') { toast('Сначала остановите запись'); return; }
+    stopVoice();
+    document.querySelectorAll('audio').forEach(a=>a.pause());
+    const task = {controller:new AbortController()};
+    narration = task;
+    setSpeakBtn(true);
+    const done = () => { if (narration === task) stopSpeak(); };
     const fallback = () => {
-      if (token !== speechToken || usedFallback) return;
-      usedFallback = true;
-      if (questionAudio) questionAudio.pause();
-      questionAudio = null;
+      if (narration !== task || task.local) return;
+      task.local = true;
+      task.audio?.pause();
       const synth = window.speechSynthesis;
-      if (!synth || !window.SpeechSynthesisUtterance) { setSpeakBtn(false); toast('Озвучка недоступна — вопрос можно прочитать'); return; }
-      toast('Яндекс не озвучил вопрос — используем голос браузера');
+      if (!synth || !window.SpeechSynthesisUtterance) { done(); toast('Озвучка недоступна'); return; }
+      toast('Используем голос браузера');
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'ru-RU'; u.rate = 0.95;
       const ru = synth.getVoices().find(v => /^ru/i.test(v.lang)); if (ru) u.voice = ru;
-      u.onend = u.onerror = () => { if (token === speechToken) setSpeakBtn(false); };
+      u.onend = done;
+      u.onerror = () => { if (narration === task) {done();toast('Голос браузера недоступен');} };
       synth.speak(u);
     };
-    questionAudio = new Audio(API.ttsUrl(text));
-    questionAudio.onerror = fallback;
-    questionAudio.onended = () => { if (token === speechToken) { questionAudio = null; setSpeakBtn(false); } };
-    setSpeakBtn(true);
-    questionAudio.play().catch(fallback);
+    if (!D.server || voiceHealth?.tts_available === false || text.length>5000) { fallback(); return; }
+    try {
+      const blob = await API.narrate(text, task.controller.signal);
+      if (task !== narration) return;
+      task.url = URL.createObjectURL(blob);
+      task.audio = new Audio(task.url);
+      task.audio.onerror = fallback;
+      task.audio.onended = done;
+      await task.audio.play();
+    } catch (_) { fallback(); }
   }
 
   /* ---------- запись и обработка ответа ---------- */
@@ -1050,7 +1084,7 @@
     try {
       const result = await API.answer(s.id, t.pendingAnswer, t.saveKey);
       S.sources[result.sourceId] = result.source;
-      Object.assign(S.people, result.added.people); Object.assign(S.places, result.added.places);
+      Object.assign(S.people, result.added.people, result.updatedPeople); Object.assign(S.places, result.added.places);
       for (const ev of result.added.events) { if (!S.events.some(x => x.id === ev.id)) S.events.push(ev); }
       Object.keys(result.added.people).forEach(id => S.fresh.add(id));
       Object.keys(result.added.places).forEach(id => S.fresh.add(id));
@@ -1097,7 +1131,21 @@
     finally { s.talk.loadingQuestion = false; }
   }
 
-  function resolveClarify(s, id, v) {
+  async function resolveClarify(s, id, v) {
+    if (D.server) {
+      if (s.sendingClarify || locked(s.talk)) return;
+      s.sendingClarify = true;
+      try {
+        const result = await API.clarify(s.id, id, v);
+        mergeStory(s, result.story);
+        Object.assign(S.people, result.people);
+        Object.assign(S.places, result.places);
+        if (S.route.sid === s.id) rerender('#mc');
+        toast('Уточнение сохранено');
+      } catch (err) { toast(err.message); }
+      finally { s.sendingClarify = false; }
+      return;
+    }
     const c = s.clarify.find((x) => x.id === id);
     if (!c) return;
     c.resolved = v;
@@ -1171,7 +1219,7 @@
     return id;
   }
   function openFinish(s) {
-    const n = s.talk.turns.filter((x) => x.src).length;
+    const n = s.talk.turns.filter((x) => x.src && !S.sources[x.src]?.intro).length;
     $('#confirmInner').innerHTML = `
       <header class="modal-head">
         <div class="od-stack" style="--od-gap:4px"><p class="eyebrow">Сессия ${s.talk.session}</p><h2 id="confirmTitle">Собрать главу?</h2></div>
@@ -1386,7 +1434,7 @@
   function parseRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     if (parts[0] === 's' && getStory(parts[1])) {
-      return { view: ['talk', 'chapter', 'archive'].includes(parts[2]) ? parts[2] : 'talk', sid: parts[1], sub: parts[3] || null };
+      return { view: ['talk', 'chapter', 'archive', 'discover'].includes(parts[2]) ? parts[2] : 'talk', sid: parts[1], sub: parts[3] || null, chapter: parts[4] || null };
     }
     return { view: 'home' };
   }
@@ -1394,14 +1442,16 @@
     stopVoice();
     closePopover();
     const r = parseRoute();
+    discover.leave(S.route, r);
     S.route = r;
     $('#main').innerHTML = r.view === 'home' ? homeHTML() : storyHTML(r);
+    updateVoiceStatus();
     const active = r.view === 'home' ? 'home' : r.sid;
     $('#nav').innerHTML = navHTML(active);
     $('#drawerNav').innerHTML = navHTML(active);
     document.title = r.view === 'home' ? 'Помню — истории, рассказанные голосом' : `${getStory(r.sid).title} — Помню`;
     S.qEnter = false;
-    if (questionAudio || window.speechSynthesis?.speaking) setSpeakBtn(true);
+    if (narration) setSpeakBtn(true);
   }
   function rerender(focusSel, reveal) {
     const y = window.scrollY;
@@ -1680,7 +1730,14 @@
       } catch (_) { /* Блокировка IndexedDB не мешает открыть приложение. */ }
     }
     navigate();
-    if (D.server) API.health().then(h => { if (h.live_stt === false) liveStt = false; if (h.mock) toast('MOCK: запись настоящая, распознавание и агенты работают на тестовых ответах'); }).catch(() => {});
+    if (D.server) API.health().then(h => {
+      voiceHealth = h;
+      liveStt = !!h.live_stt;
+      updateVoiceStatus();
+      if (h.mock) toast('Деморежим агентов. Ответы и главы сохраняются.');
+    }).catch(() => { liveStt = false; updateVoiceStatus(); });
   }
+  const discover = window.createDiscoveries({S, D, esc, icon, toast, getStory, storySources, storyPeople,
+    storyEvents, mergeStory, rerender, openSheet, sourceHTML, speak, stopSpeak, stopVoice});
   bootVoice();
 })();

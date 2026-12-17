@@ -103,7 +103,7 @@ class Interviewer(Agent[InterviewerResult]):
         asked = set(s["interview"].get("asked", [])) | {x["q"] for x in ctx["sources"].values()}
         declined = {t["id"] for t in s.get("topics", []) if t["status"] == "declined"}
         for q in script:
-            if q["text"] in asked or q.get("topic") in declined:
+            if q["text"] in asked or tidy_question(q["text"]) in asked or q.get("topic") in declined:
                 continue
             if q.get("requires") and q["requires"] not in ctx["people"] and f"{s['id']}-{q['requires']}" not in ctx["people"]:
                 continue

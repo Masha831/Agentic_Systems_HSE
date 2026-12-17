@@ -18,10 +18,12 @@ from pydantic import BaseModel
 
 from . import config, orchestrator, speech, store, answer_delivery, speech_stream, photo_analysis
 from .agents import base as agents_base
+from .discoveries import router as discoveries_router
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Помню API")
 store.seed_if_empty()
+app.include_router(discoveries_router)
 
 
 class CreateStory(BaseModel):
@@ -40,6 +42,10 @@ class Answer(BaseModel):
     audio: Optional[str] = None   # url из /transcribe
     dur: str = "0:00"
     photo: Optional[dict] = None
+
+
+class Narration(BaseModel):
+    text: str
 
 
 class Skip(BaseModel):
@@ -68,6 +74,8 @@ def health():
     live_stt = bool(config.YANDEX_API_KEY) and not config.MOCK
     return {"ok": True, "version": os.getenv("GIT_SHA", "dev"), "mock": config.MOCK, "provider": config.LLM_PROVIDER,
             "model": config.LLM_MODEL, "stt": config.STT_PROVIDER, "tts": config.TTS_PROVIDER, "live_stt": live_stt,
+            "stt_mock": config.STT_MOCK, "tts_available": not config.TTS_MOCK and
+            (config.TTS_PROVIDER != "elevenlabs" or bool(config.ELEVENLABS_VOICE_ID)),
             "fallbacks": agents_base.FALLBACKS}
 
 
@@ -198,9 +206,11 @@ def patch(coll: str, id: str, body: dict):
 
 
 @app.post("/api/uploads")
-async def upload(file: UploadFile = File(...)):
+async def upload(file: UploadFile = File(...), gallery_story: str | None = Form(None)):
     from io import BytesIO
     from PIL import Image, UnidentifiedImageError
+    if gallery_story is not None and not store.get("story", gallery_story):
+        raise HTTPException(404, "История не найдена")
     data = await file.read(10 * 1024 * 1024 + 1)
     if len(data) > 10 * 1024 * 1024:
         raise HTTPException(413, "Фото должно быть меньше 10 МБ")
@@ -218,14 +228,24 @@ async def upload(file: UploadFile = File(...)):
     name = f"{uuid.uuid4().hex}{ext}"
     (config.MEDIA_DIR / name).write_bytes(data)
     photo = {"src": f"/media/{name}", "w": w, "h": h, "alt": ""}
+    if gallery_story:
+        # Для ручных отметок не требуется отправлять фото модели.
+        store.put("gallery_image", name, {"story": gallery_story})
+        return photo
     return photo | {"analysis": await photo_analysis.analyze(photo)}
+
+
+@app.post("/api/tts")
+async def narrate(body: Narration):
+    """Для интерфейса передаём слова из архива в теле запроса, чтобы они не попадали в URL."""
+    return await tts(body.text)
 
 
 @app.get("/api/tts")
 async def tts(text: str):
     try:
-        return Response(await speech.synthesize(text), media_type="audio/mpeg")
-    except Exception as e:
+        return Response(await speech.synthesize(text), media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+    except Exception:
         raise HTTPException(503, "Озвучка недоступна; можно использовать голос браузера")
 
 

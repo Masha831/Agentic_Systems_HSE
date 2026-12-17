@@ -133,6 +133,7 @@ async def answer(sid: str, text: str, typed: bool = False, edited: bool = False,
     n = sum(1 for x in store.list_("source", sid).values() if x["session"] == session) + 1
     src_id = f"{sid}-{session}-{n}"
     is_intro = q.get("topic") == "intro"
+    next_photo = (photo or s.get("cover")) if is_intro else None
     if is_intro:
         photo = None  # фото относится к следующему вопросу, не к знакомству
     else:
@@ -186,13 +187,17 @@ async def answer(sid: str, text: str, typed: bool = False, edited: bool = False,
     s["interview"]["question"] = None
     s["updated"] = "только что"
     store.put("story", sid, s)
-    if is_intro and (photo or s.get("cover")):
-        nq = await _photo_question(s, photo or s["cover"])
+    if next_photo:
+        nq = await _photo_question(s, Image.model_validate(next_photo).model_dump())
     elif is_intro:
         nq = await next_question(s, TEXTS["events"]["first_question"])
     else:
         nq = await next_question(s, TEXTS["events"]["answered"].format(q=q["text"], a=text))
-    return {"sourceId": src_id, "source": src, "added": added, "question": nq, "story": store.get("story", sid)}
+    # Новые связи добавлены после формирования added. Возвращаем актуальные карточки отдельно.
+    updated = {pid: store.get("person", pid) for pid in {link.a for link in res.links}}
+    if is_intro and s.get("narratorId"):
+        updated[s["narratorId"]] = store.get("person", s["narratorId"])
+    return {"updatedPeople": updated, "sourceId": src_id, "source": src, "added": added, "question": nq, "story": store.get("story", sid)}
 
 
 async def skip(sid: str, declined: bool) -> dict:
@@ -212,6 +217,12 @@ def resolve_clarify(sid: str, cid: str, value: str) -> dict:
     c = next((x for x in s["clarify"] if x["id"] == cid), None)
     if not c:
         raise KeyError(cid)
+    if value not in {"yes", "no"}:
+        raise ValueError("Уточните вариант ответа")
+    if c.get("resolved"):
+        if c["resolved"] != value:
+            raise ValueError("Ответ уже сохранён. Обновите страницу")
+        return {"story": s, "people": store.list_("person", sid), "places": store.list_("place", sid)}
     c["resolved"] = value
     ap = (c.get("apply") or {}).get(value) or {}
     if ap.get("role"):

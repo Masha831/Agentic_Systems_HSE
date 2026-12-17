@@ -5,26 +5,38 @@
 
 | Метод | Путь | Тело | Ответ |
 |---|---|---|---|
-| GET | `/api/health` | | `{ok, mock, provider, model, live_stt}`; `live_stt` — доступен ли живой текст (Yandex SpeechKit v3: есть ключ и не MOCK), иначе UI не открывает WebSocket |
-| GET | `/api/state` | | весь `window.POMNU`: `{user, types, stories[], people{}, places{}, events[], sources{}, chapters{}}` |
+| GET | `/api/health` | | `{ok, mock, provider, model, live_stt, stt, tts, stt_mock, tts_available, fallbacks}`; `live_stt` — доступен ли живой текст (Yandex SpeechKit v3: есть ключ и не MOCK), иначе UI не открывает WebSocket |
+| GET | `/api/state` | | весь `window.POMNU`: `{user, types, stories[], people{}, places{}, events[], sources{}, chapters{}, discoveries{}}` |
 | POST | `/api/stories` | `{type, title, about, narrator, relation, cover?}` | `Story` (с `interview.question` — первым вопросом) |
 | DELETE | `/api/stories/{sid}` | | `{ok}` — удаляет историю и все материалы |
 | GET | `/api/stories/{sid}/question` | | `Question {text, why, topic, topicTitle}` — текущий или новый после перерыва |
 | POST | `/api/stories/{sid}/transcribe` | multipart `audio` (webm/ogg/wav/mp3/m4a/mp4, до 25 МБ и 5 минут) | `{text, audio, dur}`; распознаёт `STT_PROVIDER` (ElevenLabs Scribe v2 или SpeechKit); при ошибке `502 {detail:{message, audio}}` — запись сохранена |
 | POST | `/api/stories/{sid}/transcribe/retry` | form `audio=<url>` | `{text, audio, dur}` |
-| POST | `/api/stories/{sid}/answers` | `{text, typed, edited, audio?, dur, photo?}` | `{sourceId, source, added:{people{}, places{}, events[]}, question, story}` |
+| POST | `/api/stories/{sid}/answers` | `{text, typed, edited, audio?, dur, photo?}` | `{sourceId, source, added:{people{}, places{}, events[]}, updatedPeople{}, question, story}` |
 | POST | `/api/stories/{sid}/skip` | `{declined}` | `{question, story}` |
 | POST | `/api/stories/{sid}/clarify/{cid}` | `{value: "yes"\|"no"}` | `{story, people, places}` |
 | POST | `/api/stories/{sid}/chapters` | | `{chapterId, chapter, story}` — сессия закрывается, `story.interview.session += 1` |
 | GET | `/api/stories/{sid}/trace` | | журнал запусков агентов `[{agent, ms, prompt, result, at}]` |
 | PATCH | `/api/{people\|places\|chapters\|sources\|events\|stories}/{id}` | частичный объект | обновлённый объект |
-| POST | `/api/uploads` | multipart `file` (JPEG/PNG/WebP, до 10 МБ и 40 Мп) | `{src, w, h, alt}` |
-| GET | `/api/tts?text=` | | `audio/mpeg`; озвучивает `TTS_PROVIDER` (ElevenLabs или SpeechKit); 503 — озвучка недоступна (нет ключа/голоса, сбой провайдера); кнопка временно скрыта в UI |
+| POST | `/api/uploads` | multipart `file` (JPEG/PNG/WebP, до 10 МБ и 40 Мп), `gallery_story?` | `{src, w, h, alt, analysis?}`. Для ручной разметки указывается `gallery_story=sid`, анализ пропускается |
+| POST | `/api/tts` | `{text}` | `audio/mpeg` или 503, в интерфейсе доступен голос браузера. Сохранён совместимый GET с параметром `text` |
+| POST | `/api/stories/{sid}/discoveries` | `{kind, ...}` | `{id, entry}` или `{person}` для связи с участником |
+| POST | `/api/stories/{sid}/assistant` | `{question, previous?}` | `{answer, refs[], page, mode}`. Ссылки на исходные ответы и вторые версии только выбранной истории |
+| POST | `/api/stories/{sid}/compare` | `{version}` — id второго свидетельства | `{difference, hypothesis, question, mode}`. Результат не сохраняется в архив автоматически |
+
+### Дополнения к истории
+
+- `participant` принимает `source, author, person?`. Создаёт карточку или связывает ответ с существующей.
+- `version` принимает `source, person, author, text, audio?`. Создаёт отдельную запись для каждого ответа другого рассказчика. Оригинал сохраняется.
+- `age` принимает `birth, age, text`. Одно сравнение на возраст в каждой истории.
+- `photo` принимает `image, checked?, present[]`. Для непроверенного снимка передайте `checked=false`. Пустой список при `checked=true` означает, что снимок просмотрели.
+- `finding` принимает `key, source?, text`. Повторная запись обновляет уточнение с таким же ключом внутри истории.
+- `mode` бывает `ai`, `local` или `fallback`. Поиск и сравнение не меняют исходные данные.
 
 ## Ключевые формы
 
 - `Story.interview` — серверное состояние разговора: `{session, question, asked[], turns[], photo}`.
-  `photo` — фото, о котором текущий вопрос (история начата с фото); прикрепляется к следующему ответу.
+  `photo` хранит снимок, выбранный при создании истории или во время знакомства. Он прикрепляется к следующему содержательному ответу.
 - Первый вопрос новой истории — всегда знакомство (`topic: "intro"`): имя, обращение, «он»/«она».
   Ответ заполняет `Story.narratorName`, `narratorAddress`, `narratorGender` (`f`|`m`|`""`) и создаёт
   карточку рассказчика (`Person.narrator=true`, `Story.narratorId`). В главу этот ответ не идёт (`Source.intro=true`).
