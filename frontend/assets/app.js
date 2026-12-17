@@ -12,7 +12,7 @@
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const escRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const icon = (id, cls = '') => `<svg class="ico ${cls}" aria-hidden="true" focusable="false"><use href="#${id}"></use></svg>`;
-  const agentDot = '<span class="agent-dot" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#logo-bars"></use></svg></span>';
+  const agentDot = `<span class="agent-dot" aria-hidden="true">${icon('i-star-pomnu')}</span>`;
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const arr = (v) => (Array.isArray(v) ? v : []);
   function plural(n, one, few, many) {
@@ -114,17 +114,15 @@
       return `<li><a class="nav-item t-${s.type}" href="#/s/${s.id}/talk"${active === s.id ? ' aria-current="page"' : ''}><span class="tdot">${icon(T.icon, 'ico-sm')}</span><span class="od-truncate">${esc(s.title)}</span></a></li>`;
     }).join('');
     return `
-      <a class="brand" href="#/" aria-label="Помню — на главную"><svg class="logo" aria-hidden="true"><use href="#logo"></use></svg><span>Помню</span></a>
-      <nav aria-label="Основная навигация">
-        <ul class="nav">
-          <li><a class="nav-item" href="#/"${active === 'home' ? ' aria-current="page"' : ''}>${icon('i-home')}<span>Главная</span></a></li>
-        </ul>
-      </nav>
+      <a class="brand" href="#/" aria-label="Помню — на главную"><span>Помню</span></a>
+      <nav aria-label="Основная навигация">${album.links(S.route,true)}</nav>
+      <button type="button" data-album-motion class="motion-switch" aria-label="Анимация"></button>
       <div>
         <p class="nav-label">Истории</p>
         <ul class="nav-list">${items}</ul>
       </div>
       <div class="nav-foot">
+        <p class="demo-label help">Деморежим агентов. Ответы и главы сохраняются.</p>
         <button class="btn btn-primary btn-block" type="button" data-action="create">${icon('i-plus')}<span>Новая история</span></button>
         <div class="me">
           <span class="avatar avatar-sm t-neutral" aria-hidden="true">${esc(D.user.initials)}</span>
@@ -156,103 +154,6 @@
   }
   const approxDate = (e) => `${e.approx && e.sort ? '≈ ' : ''}${e.date}`;
 
-  /* ---------- главная ---------- */
-  function greeting() {
-    const h = new Date().getHours();
-    if (h < 5) return 'Доброй ночи';
-    if (h < 12) return 'Доброе утро';
-    if (h < 18) return 'Добрый день';
-    return 'Добрый вечер';
-  }
-  function storyCardHTML(s) {
-    const T = typeOf(s);
-    const nEnt = T.primary === 'places' ? storyPlaces(s.id).length : storyPeople(s.id).length;
-    const entWord = T.primary === 'places' ? plural(nEnt, 'место', 'места', 'мест') : plural(nEnt, 'человек', 'человека', 'человек');
-    const ns = s.sessions.length;
-    const nc = s.chapters.length;
-    const cover = s.cover
-      ? `<img class="od-media od-media-cover" style="--od-ratio:16/10" src="${esc(s.cover.src)}" width="${s.cover.w}" height="${s.cover.h}" alt="" loading="lazy">`
-      : `<div class="type-cover">${icon(T.icon)}</div>`;
-    return `<a class="story-card t-${s.type}" href="#/s/${s.id}/talk">
-      <div class="story-cover">${cover}<span class="tbadge">${icon(T.icon, 'ico-sm')}${esc(T.label)}</span></div>
-      <div class="story-body">
-        <h3 class="od-clamp-2">${esc(s.title)}</h3>
-        <p class="story-meta">${esc(narratorLine(s))}</p>
-        <div class="story-foot">
-          <span class="pill">${ns ? `${ns} ${plural(ns, 'сессия', 'сессии', 'сессий')}` : 'Без сессий'}</span>
-          <span class="pill">${nc} ${plural(nc, 'глава', 'главы', 'глав')}</span>
-          <span class="pill">${nEnt} ${entWord}</span>
-        </div>
-        <p class="story-meta">Обновлено ${esc(s.updated)}</p>
-      </div>
-    </a>`;
-  }
-  function homeHTML() {
-    const cont = S.stories.find((s) => s.continueNote);
-    const counts = { all: S.stories.length };
-    Object.keys(D.types).forEach((k) => { counts[k] = S.stories.filter((s) => s.type === k).length; });
-    const shown = S.filter === 'all' ? S.stories : S.stories.filter((s) => s.type === S.filter);
-    const chips = [['all', 'Все']].concat(Object.keys(D.types).map((k) => [k, D.types[k].plural]))
-      .map(([k, label]) => `<button class="chip" type="button" data-action="filter" data-type="${k}" aria-pressed="${S.filter === k}"><span>${esc(label)}</span><span class="n">${counts[k]}</span></button>`).join('');
-
-    let grid;
-    if (shown.length) {
-      grid = `<div class="story-grid">${shown.map(storyCardHTML).join('')}
-        <button class="new-tile" type="button" data-action="create"${S.filter !== 'all' ? ` data-type="${S.filter}"` : ''}><span class="plus">${icon('i-plus')}</span><strong>Новая история</strong><span class="help">Агент задаст первый вопрос</span></button>
-      </div>`;
-    } else {
-      const T = D.types[S.filter];
-      grid = `<div class="empty-card t-${S.filter}">
-        <span class="type-ico">${icon(T.icon)}</span>
-        <h3>Историй в разделе «${esc(T.plural)}» пока нет</h3>
-        <p class="help">Агент начнёт с вопроса: «${esc(D.scripts[S.filter][0].text)}»</p>
-        <button class="btn btn-primary" type="button" data-action="create" data-type="${S.filter}">${icon('i-plus')}<span>Начать историю</span></button>
-      </div>`;
-    }
-
-    const contHTML = cont ? `
-      <section class="continue" aria-labelledby="contTitle">
-        <div class="continue-media">${cont.cover ? `<img src="${esc(cont.cover.src)}" width="${cont.cover.w}" height="${cont.cover.h}" alt="${esc(cont.cover.alt)}">` : `<div class="type-cover">${icon(typeOf(cont).icon)}</div>`}</div>
-        <div class="continue-body">
-          <p class="eyebrow">Продолжить разговор · ${esc(typeOf(cont).label)}</p>
-          <h2 id="contTitle">${esc(cont.title)}</h2>
-          <div class="agent-note">${agentDot}<p>${esc(contNote(cont))}</p></div>
-          <div class="od-cluster">
-            <a class="btn btn-primary" href="#/s/${cont.id}/talk">${icon('i-mic')}<span>Продолжить разговор</span></a>
-            <a class="btn btn-secondary" href="#/s/${cont.id}/chapter">${icon('i-book')}<span>Открыть главы</span></a>
-          </div>
-        </div>
-      </section>` : '';
-
-    const typesHTML = Object.keys(D.types).map((k) => {
-      const T = D.types[k];
-      return `<button class="type-card t-${k}" type="button" data-action="create" data-type="${k}"><span class="type-ico">${icon(T.icon)}</span><span class="type-name">${esc(T.label)}</span><span class="type-hint">${esc(T.hint)}</span><span class="type-go">Начать${icon('i-arrow-right', 'ico-sm')}</span></button>`;
-    }).join('');
-
-    return `<div class="page">
-      <header class="home-head">
-        <p class="eyebrow">${greeting()}, ${esc(D.user.name)}</p>
-        <h1 class="display" tabindex="-1">Истории, которые стоит сохранить</h1>
-        <p class="lead">Рассказывайте голосом — агент задаст вопросы, найдёт людей, места и события и соберёт из ответов главы.</p>
-      </header>
-      ${contHTML}
-      ${discover.home()}
-      <section class="section" aria-labelledby="storiesTitle">
-        <div class="section-head">
-          <h2 id="storiesTitle">Ваши истории</h2>
-          <div class="filters od-rail" role="group" aria-label="Фильтр по типу истории">${chips}</div>
-        </div>
-        ${grid}
-      </section>
-      <section class="section" aria-labelledby="typesTitle">
-        <div class="section-head">
-          <div><h2 id="typesTitle">Начать новую историю</h2><p class="help">Выберите тему — агент подстроит вопросы и то, что ищет в рассказе.</p></div>
-        </div>
-        <div class="type-grid">${typesHTML}</div>
-      </section>
-    </div>`;
-  }
-
   /* ---------- история: шапка и вкладки ---------- */
   function storyHTML(r) {
     const s = getStory(r.sid);
@@ -271,7 +172,7 @@
     else body = talkHTML(s);
     return `<div class="page">
       <header class="story-head">
-        <nav class="crumbs" aria-label="Путь"><a href="#/">Главная</a>${icon('i-chevron-right', 'ico-sm')}<span>${esc(T.plural)}</span></nav>
+        <nav class="crumbs" aria-label="Путь"><a href="#/library">Мой архив</a>${icon('i-chevron-right', 'ico-sm')}<span>${esc(T.plural)}</span></nav>
         <div class="od-stack" style="--od-gap:12px">
           <span class="tbadge t-${s.type}">${icon(T.icon, 'ico-sm')}${esc(T.label)}</span>
           <h1 tabindex="-1">${esc(s.title)}</h1>
@@ -304,6 +205,7 @@
       </div>`;
     return `<div class="talk">
       <div class="talk-main">
+        <p class="demo-label help">Деморежим агентов. Ответы и главы сохраняются.</p>
         ${sessionBarHTML(s)}
         ${t.turns.length ? `<ol class="turns" aria-label="Ответы этой сессии">${t.turns.map((tu, i) => turnHTML(tu, i)).join('')}</ol>` : ''}
         ${q ? questionHTML(s, q) : doneHTML(s)}
@@ -683,12 +585,13 @@
     const vPeople = ['people', 'Люди', people.length];
     const vPlaces = ['places', 'Места', places.length];
     const views = T.primary === 'places' ? [vPlaces, vPeople] : [vPeople, vPlaces];
-    views.push(['timeline', 'Хронология', evs.length]);
+    views.push(['timeline', 'Хронология', evs.length], ['tree', 'Дерево памяти', people.length]);
     const view = views.some((v) => v[0] === sub) ? sub : views[0][0];
     const nav = `<nav class="od-cluster" aria-label="Что показать">${views.map(([v, l, n]) => `<a class="chip" href="#/s/${s.id}/archive/${v}"${v === view ? ' aria-current="page"' : ''}><span>${l}</span><span class="n">${n}</span></a>`).join('')}</nav>`;
     let body;
     if (view === 'people') body = peopleGridHTML(s, people);
     else if (view === 'places') body = placesGridHTML(s, places);
+    else if (view === 'tree') body = album.tree(s, people, S.route.chapter);
     else body = timelineHTML(s, evs);
     return `<div class="archive">${nav}${body}</div>`;
   }
@@ -1433,6 +1336,7 @@
   /* ---------- маршрутизация и отрисовка ---------- */
   function parseRoute() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+    if (parts[0] === 'library') return {view:'library'};
     if (parts[0] === 's' && getStory(parts[1])) {
       return { view: ['talk', 'chapter', 'archive', 'discover'].includes(parts[2]) ? parts[2] : 'talk', sid: parts[1], sub: parts[3] || null, chapter: parts[4] || null };
     }
@@ -1442,14 +1346,16 @@
     stopVoice();
     closePopover();
     const r = parseRoute();
-    discover.leave(S.route, r);
+    const previous = S.route;
+    discover.leave(previous, r);
     S.route = r;
-    $('#main').innerHTML = r.view === 'home' ? homeHTML() : storyHTML(r);
+    $('#main').innerHTML = r.view==='home' ? album.home() : r.view==='library' ? album.library() : storyHTML(r);
     updateVoiceStatus();
-    const active = r.view === 'home' ? 'home' : r.sid;
-    $('#nav').innerHTML = navHTML(active);
-    $('#drawerNav').innerHTML = navHTML(active);
-    document.title = r.view === 'home' ? 'Помню — истории, рассказанные голосом' : `${getStory(r.sid).title} — Помню`;
+    $('#nav').innerHTML = album.mast(r);
+    $('#drawerNav').innerHTML = navHTML(r.sid || r.view);
+    album.afterRender(previous, r);
+    document.title = r.view==='home' ? 'Помню — истории, рассказанные голосом' :
+      r.view==='library' ? 'Мой архив — Помню' : `${getStory(r.sid).title} — Помню`;
     S.qEnter = false;
     if (narration) setSpeakBtn(true);
   }
@@ -1461,7 +1367,7 @@
     const el = $(focusSel);
     if (!el) return;
     el.focus({ preventScroll: true });
-    if (reveal) el.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    if (reveal) el.scrollIntoView({ block: 'center', behavior: album.canAnimate() ? 'smooth' : 'auto' });
   }
   function navigate() {
     S.stories.forEach(s => {
@@ -1479,7 +1385,7 @@
       const h = $('#main h1');
       if (h) h.focus({ preventScroll: true });
       const page = $('#main .page');
-      if (page && !reduceMotion.matches) page.classList.add('is-entering');
+      if (page && album.canAnimate() && !page.querySelector('.turn-next,.turn-back')) page.classList.add('is-entering');
     }
     S.first = false;
     const current = getStory(S.route.sid);
@@ -1541,7 +1447,7 @@
       case 'clarify': if (s) resolveClarify(s, el.dataset.id, el.dataset.v); break;
       case 'jump-materials': {
         const m = $('#materials');
-        if (m) { m.scrollIntoView({ block: 'start', behavior: reduceMotion.matches ? 'auto' : 'smooth' }); m.focus({ preventScroll: true }); }
+        if (m) { m.scrollIntoView({ block: 'start', behavior: album.canAnimate() ? 'smooth' : 'auto' }); m.focus({ preventScroll: true }); }
         break;
       }
 
@@ -1734,10 +1640,12 @@
       voiceHealth = h;
       liveStt = !!h.live_stt;
       updateVoiceStatus();
-      if (h.mock) toast('Деморежим агентов. Ответы и главы сохраняются.');
+      document.body.classList.toggle('demo-agents',h.mock);
     }).catch(() => { liveStt = false; updateVoiceStatus(); });
   }
   const discover = window.createDiscoveries({S, D, esc, icon, toast, getStory, storySources, storyPeople,
     storyEvents, mergeStory, rerender, openSheet, sourceHTML, speak, stopSpeak, stopVoice});
+  const album = window.createAlbum({S,D,esc,icon,plural,initials,storyPeople,storySources,storyPlaces,
+    getStory,typeOf,narratorLine,contNote,discover,reduceMotion});
   bootVoice();
 })();

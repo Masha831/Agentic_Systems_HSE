@@ -34,15 +34,17 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     return {s,sources,people,events,entries,cast};
   }
   function homeStory() {
-    return S.stories.find(st=>storySources(st.id).some(x=>!x.intro)) || S.stories[0];
+    const hasAnswers = st => storySources(st.id).some(x=>!x.intro && x.text?.trim());
+    return S.stories.find(st=>st.chapters.length && hasAnswers(st)) ||
+      S.stories.find(hasAnswers) || S.stories[0];
   }
   function home() {
     const s = homeStory();
     if (!s) return '';
     return `<section class="p-home">
-      <div class="p-brand">${icon('i-star-pomnu')}<h2>Открытия</h2></div>
-      <p class="help">${esc(s.title)} · Выберите, как посмотреть историю</p>
-      <div class="p-hub">${Object.entries(pages).map(([k,[name,desc]],i)=>`<a href="#/s/${s.id}/discover/${k}"><small>0${i+1} ↗</small><strong>${name}</strong><span>${desc}</span></a>`).join('')}</div>
+      <h2 class="album-title">Открытия</h2>
+      <p class="help">По истории «${esc(s.title)}»</p>
+      <div class="p-hub">${Object.entries(pages).map(([k,[name,desc]],i)=>`<a href="#/s/${s.id}/discover/${k}"><small aria-hidden="true">0${i+1}</small><strong>${name}</strong><span>${desc}</span></a>`).join('')}</div>
     </section>`;
   }
   function html(s, sub, chapter) {
@@ -51,7 +53,7 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     mode=next;
     state=readStory(s);
     if (s.chapters.includes(chapter)) state.chapter=S.chapters[chapter];
-    const tabs = Object.entries(pages).map(([k,[name]],i)=>`<a href="#/s/${s.id}/discover/${k}" ${mode===k?'aria-current="page"':''}><small>0${i+1}</small>${name}</a>`).join('');
+    const tabs = Object.entries(pages).map(([k,[name]])=>`<a href="#/s/${s.id}/discover/${k}" ${mode===k?'aria-current="page"':''}>${name}</a>`).join('');
     const body = !state.sources.length && !['photos','detective'].includes(mode) ?
       article('Вспомните один эпизод',`<p>После знакомства сохраните хотя бы один ответ. Он станет основой для открытий.</p>${anchor(s.id,'talk','Начать разговор',true)}`) :
       ({ticket,age,detective,photos,cinema})[mode]();
@@ -413,7 +415,8 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     const missing=cast.find(p=>p.missing.length);
     const advice=missing ? `Можно дополнить рассказ. ${missing.name} упоминается в истории, но для части эпизодов пока нет второго свидетельства.` :
       s.continueNote || (sources.length?'О чём вы хотите узнать подробнее?':'Начните со знакомства и одного памятного эпизода.');
-    openSheet('Помощник «Помню»',`<section class="p-chat">
+    openSheet('Хранитель воспоминаний',`<section class="p-chat">
+      <div class="keeper-welcome"><svg class="spark" aria-hidden="true"><use href="#spark"></use></svg><p>Я помогу найти слова близких и подскажу, о чём спросить дальше.</p></div>
       ${select('p-chat-story','Сейчас разбираем',S.stories.map(st=>[st.id,st.title]),s.id)}
       <div class="p-reply"><p>${esc(advice)}</p>${anchor(s.id,missing?'ticket':'talk',missing?'Второй билет':'Перейти к интервью')}</div>
       <div class="od-cluster p-questions">${['Что спросить дальше?', 'Кого ещё спросить?', 'Проверить даты', 'Как собрать главу?'].map(x=>btn('ask',x)).join('')}</div>
@@ -429,6 +432,7 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
   function paintChat() {
     if (!$('#p-log'))return;
     const busy=pending.has(chatSid);
+    $('.p-chat').classList.toggle('thinking',busy);
     $('#p-log').innerHTML=(threads.get(chatSid)||[]).map(m=>
       `<div class="p-ask">${esc(m.question)}</div>`+(m.reply?
       `<div class="p-reply"><span class="eyebrow">${m.reply.mode==='ai'?'ИИ · по материалам истории':m.reply.mode==='fallback'?'ИИ недоступен · поиск по архиву':'Поиск по архиву'}</span>
@@ -448,11 +452,18 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     const msgs=threads.get(sid)||[];
     const previous=msgs.at(-1)?.question||'';
     const m={question:q.trim()};
-    pending.add(sid);msgs.push(m);threads.set(sid,msgs.slice(-18));
+    pending.add(sid);$('#ask-pomnu').classList.add('thinking');msgs.push(m);threads.set(sid,msgs.slice(-18));
     $('#p-query').value='';paintChat();
-    try {m.reply=await API.assistant(sid,m.question,previous);}
+    try {
+      m.reply=await API.assistant(sid,m.question,previous);
+      if (m.reply.refs.length && !document.documentElement.matches('.still,.keyboard')) {
+        const light=$('#sheet[open] #p-log') && sid===chatSid ? $('.keeper-welcome .spark') : $('#ask-pomnu .spark');
+        light?.classList.add('found');
+        light?.addEventListener('animationend',()=>light.classList.remove('found'),{once:true});
+      }
+    }
     catch {m.failed=true;}
-    finally {pending.delete(sid);if(chatSid===sid)paintChat();}
+    finally {pending.delete(sid);$('#ask-pomnu').classList.toggle('thinking',!!pending.size);if(chatSid===sid)paintChat();}
   }
 
   $('#ask-pomnu').onclick=()=>{
@@ -475,5 +486,5 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     }
   },true);
   window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.returnValue='';}});
-  return {home,html,leave};
+  return {home,html,leave,homeStory};
 };
