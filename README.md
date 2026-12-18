@@ -5,6 +5,8 @@
 Эксперименты и результаты — [docs/results.md](docs/results.md). Исходная постановка (proposal) — [docs/mvp.md](docs/mvp.md),
 план первой совместной сборки — [docs/plan.md](docs/plan.md).
 
+**Команда:** Мария Полковникова ([@Masha831](https://github.com/Masha831)), Елизавета Доценко ([@ElizavetaDotsenko](https://github.com/ElizavetaDotsenko), [@Eeelizaveta-code](https://github.com/Eeelizaveta-code)), Дарья Павлова ([@daryapvlv](https://github.com/daryapvlv)), Максим Кирилюк ([@werserk](https://github.com/werserk)).
+
 ## Рабочий сервис
 
 **https://pomnu.teleport.arklual.dev** — открыт без пароля и без регистрации, работает круглосуточно.
@@ -19,7 +21,7 @@
 Как сервис развёрнут, обновляется и бэкапится — раздел «Сервер (k3s)».
 Короткие ролики с этого сайта: [разговор](docs/demo/1-razgovor.mp4), [глава со сносками](docs/demo/2-glava.mp4), [«Семейное кино»](docs/demo/3-semeynoe-kino.mp4).
 
-До 20 декабря 2026 года, 21:00 МСК доступна [сводка мониторинга](https://status.pomnu.werserk.dev/). Независимый сервер раз в минуту проверяет главную и готовность API. Метрики агентов измеряются отдельно на [стенде для репетиции релизов](deploy/lab/README.md), а не на пользовательских книгах.
+[Доступность сайта и API](https://status.pomnu.werserk.dev/) можно проверить без входа до 20 декабря 2026 года, 21:00 МСК. Раз в минуту независимый сервер загружает главную по HTTPS и проверяет `/api/health`. Эти проверки не читают книги и не вызывают модели.
 
 ## Запуск
 
@@ -84,6 +86,8 @@ make public                                    # то же + публичный 
 - **Обновление:** `tsh ssh root@arklual-dev 'sh /root/pomnu-update.sh'` ([update.sh](deploy/k8s/update.sh)) — скачивает свежий `main` с GitHub, собирает образ `pomnu/app:<коммит>`, перекатывает под и проверяет `/api/health`. Можно указать ветку или коммит: `... pomnu-update.sh <ref>`.
 - **Откат:** `kubectl -n pomnu rollout undo deploy/app` (хранятся 5 прошлых версий).
 - **Мониторинг:** Kubernetes проверяет `/api/health` каждые 10 с (readiness) и перезапускает под, если тот не отвечает 2 минуты (liveness). `/api/health` показывает коммит, провайдера и счётчик `fallbacks` — сколько раз агент ответил заглушкой из-за сбоя LLM. Логи: `kubectl -n pomnu logs deploy/app`.
+- **Внешняя проверка:** Prometheus собирает результаты проверок главной и API. В публичной сводке видны только доступность и время ответа. [Полная панель Grafana](https://grafana.pomnu.werserk.dev/) требует авторизации через Pocket ID. При сбое и восстановлении приходят уведомления в Telegram.
+- **Репетиция релиза:** на [отдельном стенде](deploy/lab/README.md) проверили откат версии и восстановление баз SQLite и медиа в новый том. Метрики отдельных агентов на стенде относятся к синтетическим сценариям в `MOCK`, а не к запросам пользователей рабочего сайта.
 - **Бэкап:** CronJob `backup` каждый день в 03:00 МСК копирует все базы SQLite (через backup API, без остановки) и медиа в `/srv/k3s/pomnu-backups/<время>/` на сервере, хранит 14 последних. Вручную: `kubectl -n pomnu create job backup-now --from=cronjob/backup`.
 
 ## Аккаунт и семейная книга
@@ -195,7 +199,6 @@ backend/app/
 - **Графовой БД нет.** Люди, связи и источники лежат в таблицах SQLite, каждая связь ссылается на `Source`; граф строится в интерфейсе.
 - **Голос по очереди**, а не разговор с перебиваниями: живой текст во время записи есть (SpeechKit v3 streaming),
   но следующий вопрос приходит после сохранения ответа. Так запись не теряется и расшифровку можно исправить.
-- **На Yandex AI Studio — YandexGPT 5.1, а не Lite:** Lite в эксперименте хуже по качеству и медленнее из-за невалидного JSON. На сервере по умолчанию работает DeepSeek V4.1 Flash через OpenRouter.
-  LLM-провайдер переключается (`LLM_PROVIDER`): YandexGPT или DeepSeek через OpenRouter.
+- **На Yandex AI Studio — YandexGPT 5.1, а не Lite:** Lite в эксперименте хуже по качеству и медленнее из-за невалидного JSON. На рабочем сайте используется YandexGPT 5.1. Для [эксперимента с Архивистом и Редактором](docs/experiments/stories/README.md) использовали DeepSeek V4.1 Flash через OpenRouter. Провайдер выбирается переменной `LLM_PROVIDER`.
 
 Эксперименты и результаты — [docs/results.md](docs/results.md).
