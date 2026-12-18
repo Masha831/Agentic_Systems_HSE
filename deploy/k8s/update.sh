@@ -8,7 +8,8 @@ WORK=/root/pomnu-build
 rm -rf "$WORK" && mkdir -p "$WORK"
 curl -fsSL --retry 3 -o "$WORK.tgz" "https://codeload.github.com/Masha831/Agentic_Systems_HSE/tar.gz/$REF"
 tar xzf "$WORK.tgz" -C "$WORK" --strip-components=1
-SHA=$(curl -fsSL "https://api.github.com/repos/Masha831/Agentic_Systems_HSE/commits/$REF" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"][:7])')
+# коммит берём из архива GitHub (pax-заголовок comment), без запроса к API
+SHA=$(python3 -c 'import sys, tarfile; print(tarfile.open(sys.argv[1]).pax_headers["comment"][:7])' "$WORK.tgz")
 IMAGE=docker.io/pomnu/app:$SHA
 cd "$WORK"
 buildctl --addr unix:///run/buildkit/buildkitd.sock build --frontend dockerfile.v0 \
