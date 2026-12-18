@@ -8,3 +8,6 @@ python-dotenv>=1.0
 pillow>=10.4
 yandexcloud>=0.412,<1
 grpcio>=1.78
+
+reportlab>=4.2,<6
+pypdfium2>=4.30,<6

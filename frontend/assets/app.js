@@ -711,6 +711,7 @@
                 ${document.fullscreenEnabled?`<button type="button" data-action="book-fullscreen">${icon('i-expand')}<span>${document.fullscreenElement?'Выйти из полного экрана':'На весь экран'}</span></button>`:''}
                 <div class="reader-actions">
                   <button type="button" data-action="toggle-edit" aria-pressed="${S.edit}"${S.editing || chapterDrafts.read(ch.id)?' disabled':''}>${icon(S.edit?'i-check':'i-edit')}${S.edit?'Готово':'Править главу'}</button>
+                  ${D.server?`<button type="button" data-action="print-book">${icon('i-book')}Заказать книгу</button>`:''}
                   ${n?`<button type="button" data-action="chapter-sources" data-ch="${esc(ch.id)}">${icon('i-mic')}Источники<span class="reader-count">${n}</span></button>
                   <a href="#/s/${s.id}/discover/cinema/${esc(ch.id)}">${icon('i-star-pomnu')}Прожить главу</a>`:''}
                 </div>
@@ -1927,6 +1928,12 @@
       case 'person': if (S.people[el.dataset.id]) openSheet('Карточка человека', personHTML(el.dataset.id)); break;
       case 'place': if (S.places[el.dataset.id]) openSheet('Место', placeHTML(el.dataset.id)); break;
       case 'source': if (S.sources[el.dataset.src]) openSheet('Исходный ответ', sourceHTML(el.dataset.src, el.dataset.frag)); break;
+      case 'print-book':
+        if (s) {
+          stopVoice();
+          window.openPrintBook(s, {icon, esc});
+        }
+        break;
       case 'chapter-sources': {
         const ch = S.chapters[el.dataset.ch];
         openSheet(`Записи главы «${ch.title}»`, `<p class="help">Номера в тексте ведут к ответам собеседника. Записи хранятся без изменений.</p><ol class="sec-list">${ch.sources.map((id, i) => mentionItem(Object.assign({ id }, S.sources[id]), null, i+1)).join('')}</ol>`);

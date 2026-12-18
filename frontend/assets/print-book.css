@@ -1,0 +1,52 @@
+dialog.edition {
+  width:min(920px, calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 32px);
+  border-radius:24px; margin:auto; background:#fff; color:#272421; font:16px/1.45 var(--font-sans);
+  overflow:auto; overscroll-behavior:contain;
+}
+.edition[open] { display:grid; grid-template-columns:1.16fr 1fr }
+.edition .edition-close { position:absolute; top:12px; right:12px; background:#ffffffed; z-index:1 }
+.edition-preview { display:grid; align-content:center; gap:24px; background:linear-gradient(130deg,#f6f3ee,#e7e1d7); padding:44px 24px 24px }
+.edition-page { width:min(100%,340px,44dvh); aspect-ratio:6/7; position:relative; margin:auto }
+.edition-page img { width:100%; height:100%; display:block; box-shadow:0 2px 3px #44311c33, 1px 5px #f2eee7, 2px 6px #c5beb1, 2px 17px 23px #392b1826 }
+.edition-page .edition-cover { border-radius:2px 7px 7px 2px }
+.edition-page:has(.edition-cover:not([hidden]))::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(90deg,#0003,transparent 1.5%,#fff2 2.2%,#0004 3%,transparent 4%,#ffffff08 88%,#0001);
+}
+.edition-preview nav { display:flex; justify-content:center; align-items:center; gap:12px; font-size:14px; font-variant-numeric:tabular-nums }
+.edition-preview nav span { min-width:135px; text-align:center }
+.edition button:disabled { opacity:.42; cursor:default }
+.edition-options { min-width:0; align-self:center; padding:52px 36px 40px; overflow-wrap:anywhere }
+.edition h2 { font:600 39px/1.1 Cormorant,serif; margin:6px 0 12px }
+.edition p { margin:0 }
+.edition header p,.edition-story,.edition-info,.edition details,.edition-error,.edition-history-error { color:#68645e; font:14px/1.45 var(--font-sans) }
+.edition form,.edition-result { display:grid; gap:21px }
+.edition-result { outline:none }
+.edition fieldset { padding:0; border:none; margin:0; min-width:0 }
+.edition legend { padding:0; margin-bottom:8px }
+.edition fieldset label { display:inline-flex; padding:5px; cursor:pointer; margin-right:5px }
+.edition fieldset input { appearance:none; width:38px; height:38px; cursor:pointer; margin:0; border-radius:50%; background:#193e48 }
+.edition fieldset input[value=wine] { background:#723739 }
+.edition fieldset input[value=linen] { background:#e2d5be }
+.edition fieldset input:checked { outline:2px solid #26221d; outline-offset:3px }
+.edition fieldset input:focus-visible { box-shadow:0 0 0 7px #83b6df }
+.edition-count,.edition-count div { display:flex; align-items:center; justify-content:space-between }
+.edition-count div { border:1px solid #dcd7ce; border-radius:24px }
+.edition-count button,.edition-count input { padding:0; width:42px; height:42px; text-align:center; font:inherit; color:inherit; background:none; border:none; appearance:textfield }
+.edition-count button { font-size:20px; cursor:pointer }
+.edition-count input::-webkit-inner-spin-button { appearance:none }
+.edition .btn { justify-content:center; min-height:46px; width:100% }
+.edition details { margin-top:18px }
+.edition summary { cursor:pointer }
+.edition article { border-top:1px solid #e7e1d7; margin-top:10px; padding-top:10px }
+.edition article p { margin-bottom:6px }
+.edition .edition-error,.edition .edition-history-error { color:#9c301e }
+@media(max-width:720px) {
+  dialog.edition[open] { width:calc(100% - 16px); max-height:calc(100dvh - 16px); grid-template-columns:1fr; border-radius:18px }
+  .edition-preview { padding:24px 12px 8px; gap:10px }
+  .edition-page { width:min(69%, 29dvh) }
+  .edition-options { padding:18px 20px 24px }
+  .edition h2 { font-size:32px; margin:3px 0 6px }
+  .edition form { gap:12px }
+  .edition .edition-close { top:7px; right:7px }
+}

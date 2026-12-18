@@ -15,7 +15,12 @@ window.API = (function () {
     if (!r.ok) { const e = new Error((data.detail && (data.detail.message || data.detail)) || r.statusText); e.status = r.status; e.data = data.detail; throw e; }
     return data;
   }
+  const printPath = sid => `/api/stories/${encodeURIComponent(sid)}/print`;
   return {
+    printPreview: (sid, cover, signal) => req('POST', printPath(sid) + '/preview', {cover}, false, {}, signal),
+    printOrders: sid => req('GET', printPath(sid) + '/orders'),
+    reservePrint: (sid, body) => req('POST', printPath(sid) + '/orders', body),
+    printFile: (sid, id) => `${printPath(sid)}/orders/${encodeURIComponent(id)}/pdf`,
     account: (action,body={})=>req('POST','/api/account/'+action,body),
     liveUrl: (sid) => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/stories/${encodeURIComponent(sid)}/transcribe/live${window.POMNU?.user?.version ? "?book="+window.POMNU.user.version : ""}`,
     discovery: (sid, entry) => req('POST', '/api/stories/' + encodeURIComponent(sid) + '/discoveries', entry),

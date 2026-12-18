@@ -23,6 +23,7 @@ from . import live_cues, accounts
 from .archive_scope import ArchiveScope
 from .agents import base as agents_base
 from .discoveries import router as discoveries_router
+from .print_orders import router as print_router
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Помню API")
@@ -30,6 +31,7 @@ store.seed_if_empty()
 app.add_middleware(ArchiveScope)
 app.include_router(accounts.router)
 app.include_router(discoveries_router)
+app.include_router(print_router)
 
 
 class CreateStory(BaseModel):

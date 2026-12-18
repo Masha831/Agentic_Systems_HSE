@@ -25,6 +25,11 @@ def _open(path):
         "CREATE TABLE IF NOT EXISTS docs (kind TEXT, id TEXT, story TEXT, data TEXT, "
         "seq INTEGER PRIMARY KEY AUTOINCREMENT, UNIQUE(kind, id))"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS print_orders (id TEXT PRIMARY KEY, story TEXT NOT NULL, "
+        "cover TEXT, copies INTEGER, revision TEXT, created TEXT, pdf BLOB NOT NULL, "
+        "UNIQUE(story, cover, copies, revision))"
+    )
     return conn
 
 
@@ -138,6 +143,7 @@ def delete(kind: str, id: str) -> None:
 def delete_story(story: str) -> None:
     with _lock:
         _connection.get().execute("DELETE FROM docs WHERE story=?", (story,))
+        _connection.get().execute("DELETE FROM print_orders WHERE story=?", (story,))
         _connection.get().commit()
 
 
@@ -188,3 +194,36 @@ def state() -> dict[str, Any]:
         "sources": list_("source"),
         "chapters": list_("chapter"),
     }
+
+
+def print_orders(sid: str) -> list[dict]:
+    rows = _connection.get().execute(
+        "SELECT id, cover, copies, created FROM print_orders WHERE story=? ORDER BY rowid DESC", (sid,))
+    return [dict(id=i, cover=c, copies=n, created=t) for i, c, n, t in rows]
+
+
+def save_print_order(order: dict, pdf: bytes, story: dict, chapters: list[dict]) -> dict | None:
+    # Deleting the story also deletes its immutable print snapshots. Never revive one.
+    db = _connection.get()
+    with _lock, db:
+        current = get('story', order['story'])
+        if not current:
+            raise KeyError(order['story'])
+        # Rendering can be slow. Recheck the source while holding the same writer
+        # lock as chapter edits, without blocking writers during PDF generation.
+        if current['title'] != story['title'] or current['chapters'] != story['chapters']:
+            return None
+        saved = list_('chapter', order['story'])
+        if chapters != [saved.get(cid) for cid in current['chapters']]:
+            return None
+        db.execute("INSERT INTO print_orders(id,story,cover,copies,revision,created,pdf) "
+                   "VALUES (:id,:story,:cover,:copies,:revision,:created,:pdf) "
+                   "ON CONFLICT(story,cover,copies,revision) DO NOTHING", order | {'pdf': pdf})
+        row = db.execute("SELECT id, created FROM print_orders WHERE story=:story AND cover=:cover "
+                         "AND copies=:copies AND revision=:revision", order).fetchone()
+        return dict(id=row[0], created=row[1], cover=order['cover'], copies=order['copies'])
+
+
+def print_file(sid: str, order_id: str) -> bytes | None:
+    row = _connection.get().execute("SELECT pdf FROM print_orders WHERE story=? AND id=?", (sid, order_id)).fetchone()
+    return row[0] if row else None
