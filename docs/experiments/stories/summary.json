@@ -1,0 +1,945 @@
+{
+  "all": {
+    "people": {
+      "tp": 22,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "places": {
+      "tp": 21,
+      "fp": 0,
+      "fn": 2,
+      "precision": 1.0,
+      "recall": 0.9130434782608695,
+      "f1": 0.9545454545454546
+    },
+    "events": {
+      "tp": 21,
+      "fp": 1,
+      "fn": 2,
+      "precision": 0.9545454545454546,
+      "recall": 0.9130434782608695,
+      "f1": 0.9333333333333333
+    },
+    "links": {
+      "tp": 16,
+      "fp": 0,
+      "fn": 6,
+      "precision": 1.0,
+      "recall": 0.7272727272727273,
+      "f1": 0.8421052631578947
+    },
+    "micro": {
+      "tp": 80,
+      "fp": 1,
+      "fn": 10,
+      "precision": 0.9876543209876543,
+      "recall": 0.8888888888888888,
+      "f1": 0.935672514619883
+    },
+    "editor": {
+      "kept": 109,
+      "lost": 1,
+      "changed": 0,
+      "invented": 0,
+      "total": 110,
+      "retention": 0.990909090909091,
+      "complete": 14
+    },
+    "stories": 15
+  },
+  "groups": {
+    "easy": {
+      "people": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091
+      },
+      "micro": {
+        "tp": 21,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.9545454545454546,
+        "f1": 0.9767441860465116
+      },
+      "editor": {
+        "kept": 26,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0,
+        "total": 26,
+        "retention": 1.0,
+        "complete": 5
+      },
+      "stories": 5
+    },
+    "medium": {
+      "people": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.9,
+        "f1": 0.9473684210526315
+      },
+      "events": {
+        "tp": 10,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.9090909090909091,
+        "f1": 0.9523809523809523
+      },
+      "links": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888
+      },
+      "micro": {
+        "tp": 37,
+        "fp": 0,
+        "fn": 4,
+        "precision": 1.0,
+        "recall": 0.9024390243902439,
+        "f1": 0.9487179487179487
+      },
+      "editor": {
+        "kept": 45,
+        "lost": 1,
+        "changed": 0,
+        "invented": 0,
+        "total": 46,
+        "retention": 0.9782608695652174,
+        "complete": 4
+      },
+      "stories": 5
+    },
+    "hard": {
+      "people": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333333333333333
+      },
+      "events": {
+        "tp": 6,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.8571428571428571,
+        "recall": 0.8571428571428571,
+        "f1": 0.8571428571428571
+      },
+      "links": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 3,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "micro": {
+        "tp": 22,
+        "fp": 1,
+        "fn": 5,
+        "precision": 0.9565217391304348,
+        "recall": 0.8148148148148148,
+        "f1": 0.88
+      },
+      "editor": {
+        "kept": 38,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0,
+        "total": 38,
+        "retention": 1.0,
+        "complete": 5
+      },
+      "stories": 5
+    }
+  },
+  "details": {
+    "wedding": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 5,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "move": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 5,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "bike": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 5,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "concert": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "editor": {
+        "kept": 6,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "birth": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 5,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "relay": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "events": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 9,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "trip": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8
+      },
+      "links": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 8,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "letters": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 10,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "race": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "editor": {
+        "kept": 8,
+        "lost": 1,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "painting": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "editor": {
+        "kept": 10,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "correction": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 6,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "namesakes": {
+      "people": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "editor": {
+        "kept": 10,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "uncertain": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 6,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "self": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "events": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "links": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "editor": {
+        "kept": 7,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    },
+    "cancelled": {
+      "people": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "places": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8
+      },
+      "events": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5
+      },
+      "links": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "editor": {
+        "kept": 9,
+        "lost": 0,
+        "changed": 0,
+        "invented": 0
+      }
+    }
+  },
+  "formatting": {
+    "chapters_with_invalid_tokens": 7,
+    "chapters_without_quotes": 4,
+    "invalid_tokens": 24,
+    "tokens": 56,
+    "quotes": 11,
+    "exact_quotes": 11
+  },
+  "checks": {
+    "wedding": {
+      "invalid_tokens": [],
+      "tokens": 3,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "move": {
+      "invalid_tokens": [
+        "[[n:Олег]]",
+        "[[p:larisa:Ларисой]]",
+        "[[l:perm:Пермь]]"
+      ],
+      "tokens": 3,
+      "quotes": 0,
+      "exact_quotes": 0
+    },
+    "bike": {
+      "invalid_tokens": [],
+      "tokens": 3,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "concert": {
+      "invalid_tokens": [],
+      "tokens": 3,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "birth": {
+      "invalid_tokens": [],
+      "tokens": 3,
+      "quotes": 0,
+      "exact_quotes": 0
+    },
+    "relay": {
+      "invalid_tokens": [],
+      "tokens": 3,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "trip": {
+      "invalid_tokens": [],
+      "tokens": 5,
+      "quotes": 0,
+      "exact_quotes": 0
+    },
+    "letters": {
+      "invalid_tokens": [],
+      "tokens": 7,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "race": {
+      "invalid_tokens": [
+        "[[boris|Борис]]",
+        "[[n|Глеба]]",
+        "[[sochi|Сочи]]",
+        "[[marina|Мариной]]",
+        "[[adler|Адлере]]"
+      ],
+      "tokens": 5,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "painting": {
+      "invalid_tokens": [
+        "[[n:Надежды]]",
+        "[[sveta:Свете]]",
+        "[[l:tver:Твери]]",
+        "[[roman:Роман]]",
+        "[[l:moscow:Москву]]"
+      ],
+      "tokens": 5,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "correction": {
+      "invalid_tokens": [
+        "[[n:Валентина]]",
+        "[[ilya:Ильёй]]",
+        "[[l:samara:Самаре]]"
+      ],
+      "tokens": 3,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "namesakes": {
+      "invalid_tokens": [],
+      "tokens": 4,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "uncertain": {
+      "invalid_tokens": [
+        "[[alla|Аллой]]",
+        "[[vologda|Вологду]]"
+      ],
+      "tokens": 2,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "self": {
+      "invalid_tokens": [
+        "[[n|Елена]]",
+        "[[dasha|подруга Даша]]"
+      ],
+      "tokens": 3,
+      "quotes": 1,
+      "exact_quotes": 1
+    },
+    "cancelled": {
+      "invalid_tokens": [
+        "[[n|Сергей]]",
+        "[[oksana|Оксана]]",
+        "[[minsk|Минск]]",
+        "[[bryansk|Брянске]]"
+      ],
+      "tokens": 4,
+      "quotes": 0,
+      "exact_quotes": 0
+    }
+  }
+}
