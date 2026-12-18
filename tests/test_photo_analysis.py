@@ -13,7 +13,7 @@ os.environ['MOCK'] = '1'
 os.environ['DB_PATH'] = str(Path(TEST_DIR.name) / 'photos.sqlite')
 os.environ['MEDIA_DIR'] = str(Path(TEST_DIR.name) / 'media')
 from PIL import Image
-from fastapi.testclient import TestClient
+from archive_client import TestClient
 from backend.app import config, store, photo_analysis as photos, orchestrator
 from backend.app.main import app
 from backend.app.agents.interviewer import build_interview_context, interviewer
@@ -119,6 +119,32 @@ class PhotoTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PhotoHTTPTests(unittest.TestCase):
+    def test_interview_retry_reuses_analysis_only_within_story_and_purpose(self):
+        first, second = uuid.uuid4().hex, uuid.uuid4().hex
+        files = {'file': ('image.jpg', image_bytes(), 'image/jpeg')}
+        with TestClient(app) as client, patch.object(config, 'MOCK', False), patch.object(photos, 'describe', AsyncMock(return_value=OBS)) as model:
+            for sid in (first, second):
+                store.put('story', sid, {'id': sid})
+                self.addCleanup(store.delete_story, sid)
+
+            def send(**fields):
+                return client.post('/api/uploads', data=fields, files=files)
+
+            self.assertEqual(send(interview_story='missing').status_code, 404)
+            self.assertEqual(send(interview_story=first, gallery_story=first).status_code, 400)
+            model.assert_not_awaited()
+            original = send(interview_story=first).json()
+            self.assertEqual(original['analysis']['status'], 'ready')
+            retry = send(interview_story=first).json()
+            self.assertEqual(retry['src'], original['src'])
+            self.assertEqual(retry['analysis']['observation'], original['analysis']['observation'])
+            gallery = send(gallery_story=first).json()
+            self.assertNotIn('analysis', gallery)
+            model.assert_awaited_once()
+            other = send(interview_story=second).json()
+            self.assertEqual(len({original['src'], gallery['src'], other['src']}), 3)
+            self.assertEqual(model.await_count, 2)
+
     def test_upload_returns_photo_on_analysis_failure(self):
         original = image_bytes()
         with TestClient(app) as client, patch.object(config, 'MOCK', False), patch.object(photos, 'describe', AsyncMock(side_effect=RuntimeError('provider private'))):

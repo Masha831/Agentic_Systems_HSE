@@ -61,7 +61,21 @@ async def create_story(data: dict) -> dict:
         id=sid, type=data.get("type", "family"), title=data["title"], about=data.get("about", ""),
         narrator=data["narrator"], relation=data.get("relation", ""), cover=data.get("cover"),
     ).model_dump()
-    # первый вопрос всегда — знакомство; фото (если есть) — следующим
+    if data.get("quick"):
+        # Без анкеты. Рассказчик — подпись внутри истории, учётная запись не создаётся.
+        s["quick"] = True
+        if s["cover"]:
+            await _photo_question(s, s["cover"])
+        else:
+            q = Question(text="Какое воспоминание вам хочется сохранить?",
+                         topic="memory", topicTitle="Воспоминание").model_dump()
+            s["interview"]["question"] = q
+            s["interview"]["asked"].append(q["text"])
+            _set_topic(s, "memory", "current", q["topicTitle"])
+            store.put("story", sid, s)
+        return store.get("story", sid)
+
+    # Совместимость с клиентами, начинающими со знакомства.
     intro = TEXTS["intro"]
     q = Question(text=intro["text"], why=intro["why"], topic="intro", topicTitle=intro["topicTitle"]).model_dump()
     s["interview"]["question"] = q
@@ -111,12 +125,15 @@ async def _photo_question(s: dict, photo: dict) -> dict:
     s["interview"]["photo"] = photo
     analysis = await photo_analysis.analyze(photo)
     if analysis["status"] == "ready":
-        return await next_question(s, "Знакомство завершено. Пользователь начал историю с фото. "
+        return await next_question(s, "Пользователь начал историю с фото. "
                                    "Задай один вопрос, опираясь на конкретную видимую деталь current-фото; "
                                    "не угадывай личности и отношения. Тема вопроса — photo.")
     seed = json.loads(config.SEED_PATH.read_text())
     t = TEXTS["photo"]
     q = Question(text=seed["types"][s["type"]]["photoQuestion"], why=t["why"], topic="photo", topicTitle=t["topicTitle"]).model_dump()
+    if s.get("quick"):
+        q["text"] = "Какой момент запечатлён на этом снимке?"
+        _set_topic(s, "photo", "current", q["topicTitle"])
     s["interview"]["question"] = q
     s["interview"]["asked"].append(q["text"])
     s["interview"]["photo"] = photo
@@ -125,7 +142,8 @@ async def _photo_question(s: dict, photo: dict) -> dict:
 
 
 async def answer(sid: str, text: str, typed: bool = False, edited: bool = False, audio: Optional[str] = None,
-                 dur: str = "0:00", photo: Optional[dict] = None, photo_provided: bool = False) -> dict:
+                 dur: str = "0:00", photo: Optional[dict] = None, photo_provided: bool = False,
+                 prompts: Optional[list[str]] = None) -> dict:
     s = _story(sid)
     q = s["interview"].get("question") or await get_question(sid)
     s = _story(sid)
@@ -147,7 +165,17 @@ async def answer(sid: str, text: str, typed: bool = False, edited: bool = False,
     src = {"story": sid, "session": session, "n": n, "date": time.strftime("%d.%m"), "q": q["text"],
            "dur": dur, "text": text, "typed": typed, "edited": edited, "audio": audio, "photo": photo,
            "people": [], "places": [], "intro": is_intro}
+    if prompts and not typed:
+        src["prompts"] = list(dict.fromkeys(p for p in prompts if 0 < len(p) <= 160 and p.endswith("?")))
+        s["interview"]["asked"].extend(src["prompts"])
     store.put("source", src_id, src)
+
+    if s["quick"] and not s.get("narratorId"):
+        pid = f"{sid}-narrator"
+        s["narratorId"] = pid
+        store.put("person", pid, {"story": sid, "name": s["narrator"], "full": s["narrator"],
+                                  "role": "Рассказывает", "stem": [], "aka": [],
+                                  "note": "", "links": [], "narrator": True})
 
     # 2. архивист (знакомство разбираем отдельно)
     if is_intro:
@@ -155,6 +183,10 @@ async def answer(sid: str, text: str, typed: bool = False, edited: bool = False,
     ctx = store.story_context(sid) | {"story": s, "question": q["text"], "answer": text}
     res = await archivist.run(ctx) if not is_intro else ArchivistResult()
     added = {"people": {}, "places": {}, "events": []}
+    if s["quick"] and not s["chapters"] and n == 1:
+        # До первой главы черновик легко узнать в оглавлении по началу рассказа.
+        first = " ".join(text.split())
+        s["title"] = first if len(first) <= 48 else first[:48].rsplit(" ", 1)[0].rstrip(".,!?") + "…"
     for p in res.add.people:
         obj = {"story": sid, "name": p.name, "full": p.name, "role": p.role, "stem": p.stem, "aka": [], "note": "", "links": []}
         store.put("person", p.id, obj)
@@ -195,7 +227,7 @@ async def answer(sid: str, text: str, typed: bool = False, edited: bool = False,
         nq = await next_question(s, TEXTS["events"]["answered"].format(q=q["text"], a=text))
     # Новые связи добавлены после формирования added. Возвращаем актуальные карточки отдельно.
     updated = {pid: store.get("person", pid) for pid in {link.a for link in res.links}}
-    if is_intro and s.get("narratorId"):
+    if (is_intro or s["quick"]) and s.get("narratorId"):
         updated[s["narratorId"]] = store.get("person", s["narratorId"])
     return {"updatedPeople": updated, "sourceId": src_id, "source": src, "added": added, "question": nq, "story": store.get("story", sid)}
 
@@ -244,9 +276,34 @@ def resolve_clarify(sid: str, cid: str, value: str) -> dict:
     return {"story": s, "people": store.list_("person", sid), "places": store.list_("place", sid)}
 
 
-async def assemble(sid: str) -> dict:
+def _chapter_title(title: str, sources: dict, n: int) -> str:
+    """Если редактор вернул название режима, берём короткую фразу самого рассказчика."""
+    title = " ".join(title.split())
+    generic = {"", "фото", "фотография", "воспоминание", "новое воспоминание", "история фотографии"}
+    if title.casefold() not in generic and not re.fullmatch(r"глава \d+", title, flags=re.I):
+        return title
+    for source in sources.values():
+        text = " ".join(source["text"].split())
+        for phrase in re.split(r"[.!?…]+(?:\s+|$)", text):
+            phrase = phrase.strip(" «»–—,")
+            if len(phrase.split()) < 2:
+                continue
+            if len(phrase) <= 48:
+                return phrase
+            return phrase[:48].rsplit(" ", 1)[0].rstrip(".,!?") + "…"
+    return f"Глава {n}"
+
+
+async def assemble(sid: str, expected_session: int | None = None) -> dict:
     s = _story(sid)
     session = s["interview"]["session"]
+    if expected_session is not None and expected_session != session:
+        # Запоздалый повтор не должен закрыть следующий разговор или затереть редактуру.
+        for cid in reversed(s["chapters"]):
+            chapter = store.get("chapter", cid)
+            if chapter and chapter["story"] == sid and chapter.get("session") == expected_session:
+                return {"chapterId": cid, "chapter": chapter, "story": s}
+        raise ValueError("Сессия изменилась. Откройте оглавление и проверьте главы.")
     srcs = {id: x for id, x in store.list_("source", sid).items() if x["session"] == session and not x.get("intro")}
     if not srcs:
         raise ValueError("Ответьте хотя бы на один вопрос по истории — тогда получится глава")
@@ -255,14 +312,16 @@ async def assemble(sid: str) -> dict:
     k = len(s["chapters"]) + 1
     cid = f"{sid}-ch{k}"
     open_topic = next((t for t in s["topics"] if t["status"] in ("current", "later")), None)
-    ch = {"story": sid, "n": k, "title": res.title, "sources": list(srcs),
+    title = _chapter_title(res.title, srcs, k) if s["quick"] else res.title
+    ch = {"story": sid, "session": session, "n": k, "title": title, "sources": list(srcs),
           "blocks": [b.model_dump(exclude_none=True) for b in res.blocks],
           "open": f"Тема «{open_topic['title']}» ещё не рассказана — агент спросит о ней в следующей сессии." if open_topic else None,
           "openTopic": open_topic["id"] if open_topic else None}
-    store.put("chapter", cid, ch)
+    if s["quick"] and k == 1 and title != "Глава 1":
+        s["title"] = title
     s["chapters"].append(cid)
     s["sessions"].append({"n": session, "date": time.strftime("%d.%m"), "answers": len(srcs)})
     s["interview"] = {"session": session + 1, "question": None, "asked": [], "turns": []}
     s["updated"] = "только что"
-    store.put("story", sid, s)
+    store.save_chapter(cid, ch, s)
     return {"chapterId": cid, "chapter": ch, "story": s}

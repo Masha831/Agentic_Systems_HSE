@@ -28,6 +28,7 @@ class Entry(BaseModel):
     birth: int | None = Field(None, ge=1600, le=2200)
     image: str = ""
     checked: bool = True
+    request_id: uuid.UUID | None = None
     present: list[str] = Field(default_factory=list, max_length=300)
     key: str = Field("", max_length=500)
 
@@ -72,6 +73,8 @@ def save(sid: str, body: Entry):
         require(linked, "Сначала свяжите участника с этим эпизодом")
         require(author and text, "Укажите рассказчика и его версию")
         data.update(author=author, text=text, person=body.person)
+        if body.request_id is not None:
+            identity = body.request_id.hex
         if body.audio:
             item = store.get("audio", body.audio.rsplit("/", 1)[-1]) or {}
             require(item.get("story") == sid and item.get("url") == body.audio, "Запись не из этой истории")
@@ -100,7 +103,13 @@ def save(sid: str, body: Entry):
         identity = body.key
         data.update(key=body.key, text=text)
     key = hashlib.sha256(json.dumps([sid, body.kind, identity]).encode()).hexdigest()
-    store.put("discovery", key, data)
+    if body.kind == "photo" and not body.checked:
+        data = store.register_discovery(key, data)
+    elif body.kind == "version" and body.request_id is not None:
+        if store.register_discovery(key, data) != data:
+            raise HTTPException(409, "С этой попыткой уже сохранена другая версия. Проверьте историю.")
+    else:
+        store.put("discovery", key, data)
     return {"id": key, "entry": data}
 
 

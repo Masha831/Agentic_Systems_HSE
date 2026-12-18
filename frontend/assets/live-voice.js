@@ -1,6 +1,6 @@
 /* Streaming transport only. A failure must not stop the independent MediaRecorder. */
 window.PomnuLive = (() => {
-  async function connect(stream, url, onTranscript, onStatus) {
+  async function connect(stream, url, onTranscript, onStatus, signal) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx || !window.AudioWorkletNode || !window.WebSocket) throw new Error('stream unsupported');
     const context = new AudioCtx({sampleRate: 16000});
@@ -10,6 +10,7 @@ window.PomnuLive = (() => {
     const result = new Promise(resolve => { resolveResult = resolve; });
     const cleanup = () => {
       clearTimeout(timeout);
+      signal?.removeEventListener('abort',fail);
       if (processor) { processor.port.onmessage = null; processor.disconnect(); }
       if (source) source.disconnect();
       context.close().catch(() => {});
@@ -23,13 +24,19 @@ window.PomnuLive = (() => {
       if (settled) return;
       failed = true;
       if (rejectReady) rejectReady(new Error('stream unavailable'));
-      onStatus('Живой текст недоступен. Запись продолжается — расшифруем после остановки.');
+      if (!signal?.aborted) onStatus('Живой текст недоступен. Запись продолжается — расшифруем после остановки.');
       settle(null);
     };
     try {
       if (![8000, 16000, 48000].includes(context.sampleRate)) throw new Error('sample rate');
-      await context.audioWorklet.addModule('/assets/pcm-worklet.js?v=live-1');
-      await context.resume();
+      // Ограничиваем весь запуск потока, включая загрузку модуля и ожидание AudioContext.
+      signal?.throwIfAborted();
+      signal?.addEventListener('abort', fail, {once:true});
+      timeout = setTimeout(fail, 5000);
+      await Promise.race([context.audioWorklet.addModule('/assets/pcm-worklet.js?v=live-1'), result]);
+      if (settled) throw new Error('stream unavailable');
+      await Promise.race([context.resume(), result]);
+      if (settled) throw new Error('stream unavailable');
       if (context.state !== 'running') throw new Error('audio context suspended');
       processor = new AudioWorkletNode(context, 'pomnu-pcm');
       processor.onprocessorerror = fail;
@@ -38,6 +45,7 @@ window.PomnuLive = (() => {
         rejectReady = reject;
         socket.onopen = () => socket.send(JSON.stringify({type: 'start', sample_rate: context.sampleRate}));
         socket.onmessage = ({data}) => {
+          if (settled) return;
           let message;
           try { message = JSON.parse(data); } catch (_) { fail(); return; }
           if (message.type === 'ready') { clearTimeout(timeout); rejectReady = null; resolve(); }
@@ -47,9 +55,9 @@ window.PomnuLive = (() => {
         };
         socket.onerror = fail;
         socket.onclose = () => { if (!settled) fail(); };
-        timeout = setTimeout(fail, 5000);
       });
       await ready;
+      if (settled) throw new Error('stream unavailable');
       processor.port.onmessage = ({data}) => {
         if (data.type === 'flushed') { if (flushResolve) flushResolve(); return; }
         if (settled || data.type !== 'pcm') return;

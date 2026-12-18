@@ -31,7 +31,6 @@ STT_URL = "https://stt.api.cloud.yandex.net/speech/v1/stt:recognize"
 TTS_URL = "https://tts.api.cloud.yandex.net/speech/v1/tts:synthesize"
 ELEVEN_STT_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 ELEVEN_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-MOCK_TEXT = "Это тестовая расшифровка: включён MOCK. Мы жили в Вологде с мамой и сестрой Ниной, а потом я уехала в Ленинград."
 
 
 def _headers() -> dict:
@@ -92,7 +91,8 @@ def _to_ogg_chunks(path: Path, seconds: int = 25) -> list[bytes]:
 async def transcribe(path: Path) -> str:
     """Запись → текст. ValueError/RuntimeError несут безопасное русское сообщение для пользователя."""
     if config.STT_MOCK:
-        return MOCK_TEXT
+        # Пользователь вводит текст вручную. Вымышленная речь не должна попасть в архив.
+        return ""
     if config.STT_PROVIDER == "elevenlabs":
         return await _transcribe_elevenlabs(path)
     return await _transcribe_yandex(path)

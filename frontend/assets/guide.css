@@ -1,0 +1,87 @@
+/* Illustrated guide */
+body[data-view="guide"] #ask-pomnu { display:none }
+body[data-view="guide"] .main { padding-bottom:var(--space-l) }
+.manual-nav { max-width:var(--container-xl); margin:auto }
+.manual-nav .word-btn .ico { width:18px }
+.manual-nav .btn .ico { transform:rotate(-45deg) }
+.manual { margin:auto; max-width:1120px; color:var(--ink); text-wrap:pretty }
+.manual h1,.manual h2 { font:600 clamp(40px,4.65vw,62px)/1.05 Cormorant,Georgia,serif; letter-spacing:-.035em; text-wrap:balance }
+.manual-index { text-align:center; padding-top:clamp(18px,4.4svh,64px) }
+.manual-index>p { margin:14px auto 0; color:var(--ink-2); font:var(--text-p1); text-wrap:balance }
+.manual-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px; margin:clamp(26px,4.3svh,52px) auto 0 }
+.manual-row a { display:flex; flex-direction:column; align-items:center; color:inherit; text-decoration:none; padding-bottom:4px }
+.manual-row strong { font:500 clamp(15px,1.42vw,18px)/1.35 var(--font-sans); letter-spacing:-.02em; margin:10px 0 4px }
+.manual-row span { color:var(--ink-2); font:var(--text-p2) }
+.guide-art { display:block; height:auto; width:min(88%,19svh,176px); aspect-ratio:4 / 3 }
+.manual-index h2 { font-size:clamp(30px,3.1vw,40px); display:flex; justify-content:center; gap:18px; align-items:center; margin:clamp(32px,5.6svh,72px) 0 0 }
+.manual-index h2 .ico { width:42px; height:23px; stroke:none; color:#6a645d }
+.manual-index h2 .ico:last-child { transform:scaleX(-1) }
+.manual-index h2+.manual-row { margin-top:clamp(12px,2.1svh,32px) }
+.manual-start { margin-top:clamp(32px,5.4svh,72px); min-height:46px; gap:12px; padding-inline:24px; font-size:15px }
+.manual-row a:hover strong,.lesson header a:hover { text-decoration:underline; text-underline-offset:.23em; text-decoration-thickness:1px }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  html:not(.still) .manual-row .guide-art { transition:transform var(--duration-250) var(--ease-primary) }
+  html:not(.still) .manual-row a:hover .guide-art { transform:translateY(-5px) rotate(-2deg) }
+}
+.lesson {
+  display:grid; max-width:1040px; grid-template-columns:minmax(0,4fr) minmax(0,6fr);
+  column-gap:clamp(32px,6vw,100px); padding-top:clamp(24px,5vh,76px)
+}
+.lesson>header { grid-column:2; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; font:var(--text-meta); color:var(--ink-2); margin-bottom:16px }
+.lesson header a { text-decoration:none; color:inherit }
+.lesson figure { grid-column:1; grid-row:1 / 3; margin:0; text-align:center; align-self:center }
+.lesson .guide-art { width:min(100%,345px); margin:0 auto }
+.lesson figcaption { margin:24px auto 0; font:500 clamp(22px,2.15vw,28px)/1.22 Caveat,Georgia,serif; text-wrap:balance; max-width:355px; color:#47423d }
+.lesson figcaption span { display:block; font:var(--text-caption); color:var(--ink-2); margin-bottom:8px }
+.lesson-copy h1 { font-size:clamp(38px,4vw,52px); margin:0 0 18px }
+.lesson-copy>p { margin:0; color:var(--color-primary-solid-80) }
+.lesson-copy ol { margin:24px 0; list-style:none; padding:0; counter-reset:step }
+.lesson-copy li { position:relative; padding-left:32px; font:400 16px/1.55 var(--font-sans); color:var(--color-primary-solid-80); counter-increment:step }
+.lesson-copy li+li { margin-top:16px }
+.lesson-copy strong { color:var(--ink); font-weight:600 }
+.lesson-copy strong::after { content:"." }
+.lesson-copy li::before { position:absolute; left:0; top:0; content:counter(step); font:500 19px/1.25 Literata,Georgia,serif; color:#685f55 }
+.lesson-copy .lesson-note { color:var(--ink-2); font:var(--text-p2) }
+.lesson-copy>.word-btn { margin-top:10px; text-decoration:underline; text-underline-offset:4px }
+.lesson-nav { display:flex; align-items:center; justify-content:space-between; grid-column:1 / -1; margin-top:32px; padding-top:20px; border-top:1px solid var(--line) }
+.lesson-nav .btn { gap:12px; min-height:44px; white-space:normal }
+@media(max-width:970px) and (min-width:761px) {
+  .manual-row { gap:8px }
+  .manual-row span { font-size:13px }
+}
+@media(max-width:760px) {
+  .manual-nav nav { gap:16px }
+  .manual-download span,.manual-nav .btn .ico { display:none }
+  .manual-nav .manual-download { width:32px; justify-content:center }
+  .manual-nav .btn { padding:8px 14px }
+  .manual-index { max-width:510px; padding-top:24px }
+  .manual h1 { font-size:clamp(36px,8vw,44px) }
+  .manual-index>p { font:var(--text-p2); margin-top:12px }
+  .manual-index h2 { gap:8px; font-size:30px; margin-top:36px }
+  .manual-index h2 .ico { width:28px }
+  .manual-row { grid-template-columns:1fr; gap:0; text-align:left; max-width:375px }
+  .manual-row a { padding:4px 0; display:grid; grid-template-columns:27% minmax(0,1fr) 12px; column-gap:14px }
+  .manual-row a::after { content:""; grid-area:1 / 3 / 3; width:7px; height:7px; border:solid var(--ink-2); border-width:1.4px 1.4px 0 0; transform:rotate(45deg) }
+  .manual-row .guide-art { grid-row:1 / 3; width:100% }
+  .manual-row strong { align-self:end; margin:0 0 3px; font-size:16px }
+  .manual-row span { align-self:start; line-height:1.3 }
+  .lesson { display:flex; flex-direction:column; max-width:540px; padding-top:16px }
+  .lesson>header { margin:0 }
+  .lesson .guide-art { width:154px }
+  .lesson figure { margin:14px auto 20px }
+  .lesson figcaption { margin-top:4px; font-size:21px }
+  .lesson figcaption span { margin:0 0 3px; font-size:12px }
+  .lesson-copy h1 { margin-bottom:12px }
+  .lesson-copy { font-size:16px; line-height:1.5 }
+  .lesson-copy li { padding-left:26px }
+  .lesson-nav { margin-top:20px; gap:8px }
+  .lesson-nav .word-btn { gap:2px; flex-shrink:0 }
+  .lesson-nav .btn { padding:10px 15px; gap:6px }
+}
+@media(max-width:420px) {
+  .manual-nav nav { gap:5px }
+  .manual-nav .word-btn .ico { width:17px }
+  .manual-nav .word-btn:not(.manual-download) .ico { display:none }
+  .manual-nav .btn { padding-inline:11px }
+  .manual-index h2 .ico { display:none }
+}

@@ -69,13 +69,19 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
       stopSpeak();
       cancelMic();
       if (prev.sid!==next.sid) {active='';pick={};}
-      if (prev.view==='discover') {delete pick.end;delete pick.versionAudio;}
+      if (prev.view==='discover') {delete pick.end;}
     }
   }
   async function save(entry) {
     if (!D.server) throw Error('Для сохранения запустите сервер приложения');
-    const sid=active;
+    const sid=active, current=pick;
+    const pending=entry.kind==='photo' && current.tags?.get(entry.image);
+    const version=entry.kind==='version' && state.version;
     const result=await API.discovery(sid,entry);
+    if (version && result.entry && versionsByKey.get(version.key)===version) {
+      writeVersion({key:version.key});
+    }
+    if (pending && current.tags.get(entry.image)===pending) current.tags.delete(entry.image);
     if (result.entry) S.discoveries[result.id]=result.entry;
     if (result.person) {
       const updated = await API.state();
@@ -83,9 +89,54 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
       Object.assign(S.sources, updated.sources);
       if (sid===active) pick.person=result.person;
     }
-    if (sid===active) {delete pick.versionAudio; draw();}
+    if (sid===active && (!version || state.version===version) && (entry.kind!=='photo' || mode==='photos')) {
+      draw();
+    }
     toast('Сохранено в истории');
   }
+  // Один черновик на участника в конкретном эпизоде. Объект заменяется при каждой правке.
+  const versionsByKey=new Map();
+  function readVersion(story,person,source) {
+    const key='pomnu:version:v1:'+(globalThis.POMNU?.user?.drafts||'')+JSON.stringify([story,person,source]);
+    if (!versionsByKey.has(key)) {
+      let draft;
+      try {draft=JSON.parse(window.sessionStorage.getItem(key));} catch {}
+      const str=k=>typeof draft?.[k]==='string'?draft[k]:'';
+      versionsByKey.set(key,{key,author:str('author'),text:str('text'),
+        requestId:/^[a-f0-9]{32}$/.test(str('requestId'))?draft.requestId:undefined,
+        audio:audio(str('audio'))?str('audio'):'',preview:str('preview')});
+    }
+    return versionsByKey.get(key);
+  }
+  function writeVersion(draft) {
+    const {key,author,text,audio,preview,requestId}=draft;
+    versionsByKey.set(key,draft);
+    try {
+      if (author || text || audio || preview) window.sessionStorage.setItem(key,JSON.stringify({author,text,audio,preview,requestId}));
+      else window.sessionStorage.removeItem(key);
+    } catch {
+      if (!draftStorageWarning) toast('Черновики версий доступны только до перезагрузки страницы.');
+      draftStorageWarning=true;
+    }
+  }
+  let draftStorageWarning=false;
+  function rememberVersion(changes={}) {
+    if (!state?.version || !$('#p-account')) return;
+    const before=state.version;
+    state.version={...before,author:$('#p-author').value,text:$('#p-account').value,...changes};
+    if (before.author?.trim()!==state.version.author.trim() || before.text?.trim()!==state.version.text.trim()
+        || before.audio!==state.version.audio) delete state.version.requestId;
+    writeVersion(state.version);
+  }
+  document.addEventListener('input',e=>{
+    if (['p-account','p-author'].includes(e.target.id)) rememberVersion();
+  });
+  function attachedVersion(draft) {
+    if (!draft.audio) return '';
+    return audio(draft.audio)+btn('detach-version','Убрать аудио')+(draft.preview?
+      `<div class="p-excerpt"><p>${esc(draft.preview)}</p>${btn('append-transcript','Добавить к тексту')}</div>`:'');
+  }
+
   function ticket() {
     const {s,cast,sources,people}=state;
     const focus=cast.find(p=>p.id===pick.person) || cast.find(p=>p.id==='viktor' && p.missing.length) || cast[0];
@@ -101,6 +152,7 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     const question=`В истории «${s.title}» есть эпизод ${ev?'«'+ev.title+'»':'со словами «'+shorten(src.text,100)+'»'}. ${focus.name} тоже там упоминается. Как вы запомнили этот момент?`;
     const versions=focus.versions.filter(v=>v.source===src.id);
     state.focus=focus; state.source=src;
+    const draft=state.version=readVersion(s.id,focus.id,src.id);
     pick.person=focus.id; pick.source=src.id;
     return `<div class="p-grid"><div class="p-column">
       ${article('Чей рассказ добавить?', `
@@ -116,10 +168,10 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
         ${field('p-invite','Отредактируйте перед отправкой','Ваш вопрос',question)}
         <div class="od-cluster">${btn('copy','Скопировать вопрос',true)}${btn('suggest','Предложить вопрос')}</div>
         <p class="help">Отправьте вопрос сами. Архив останется закрытым для получателя.</p></div>
-      ${article('Другая версия',`<label class="p-field">Кто рассказывает<input class="input" id="p-author" maxlength="90" placeholder="Имя или кем приходится"></label>
+      ${article('Другая версия',`<label class="p-field">Кто рассказывает<input class="input" id="p-author" value="${esc(draft.author||'')}" maxlength="90" placeholder="Имя или кем приходится"></label>
         <div class="od-cluster">${btn('mic','Записать голос')}<label class="btn btn-secondary btn-sm p-upload">Загрузить аудио<input id="p-voice" class="visually-hidden" type="file" accept="audio/*"></label></div>
-        <div id="p-review"></div>
-        ${field('p-account','Слова рассказчика','Добавьте ответ или проверьте расшифровку')}
+        <div id="p-review"><p class="help" role="status">${draft.audio || draft.text || draft.author?'Черновик в этой вкладке':''}</p><div id="p-attached">${attachedVersion(draft)}</div><div id="p-failed"></div></div>
+        ${field('p-account','Слова рассказчика','Добавьте ответ или проверьте расшифровку',draft.text)}
         ${btn('version','Сохранить версию',true)}`)}
     </div></div>`;
   }
@@ -179,21 +231,26 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
       ${anchor(s.id,'ticket','Собрать вторую версию')}</div>`;
   }
 
+  function tagStatus(ph) {
+    return pick.tags.has(ph.src)?'Отметки не сохранены':ph.present?'Проверен':'Без отметок';
+  }
   function photos() {
+    pick.tags ||= new Map();
     const {s,sources,cast,entries,people}=state;
     const photos=T.gallery(s,sources,s.chapters.map(id=>S.chapters[id]),entries).filter(p=>safeImage(p.src));
     const checked=photos.filter(p=>p.present).length;
     const narrator=people.find(p=>p.id===s.narratorId);
     const hidden=T.offCamera(narrator?[...cast,{...narrator,mentions:sources}]:cast,photos);
     state.images=photos;
+    const names=Memoir.treeNames(people,p=>p.name.trim().toLowerCase());
     return `<div class="p-grid"><div class="p-column">
       ${article('Кто на фото?',`<p>Отметьте знакомых на каждом снимке. Если это пейзаж, сохраните пустой список.</p>
         <label class="btn btn-primary btn-sm p-upload">Добавить фото<input id="p-upload" type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp"></label>
-        <p class="help" id="p-progress">Имена отмечаете вы. Лица автоматически не распознаются.</p>`)}
-      ${photos.map((ph,i)=>`<article class="p-card p-gallery">
+        <p class="help" id="p-progress" role="status">Имена отмечаете вы. Лица автоматически не распознаются.</p>`)}
+      ${photos.map((ph,i)=>`<article class="p-card p-gallery" data-index="${i}" tabindex="-1">
         <img loading="lazy" src="${esc(ph.src)}" alt="${esc(ph.alt||'Фото из архива')}">
-        <h3>Снимок ${i+1} · ${ph.present?'Проверен':'Без отметок'}</h3>
-        <div class="p-tags">${people.map(p=>`<label><input type="checkbox" value="${esc(p.id)}" ${ph.present?.includes(p.id)?'checked':''}>${esc(p.name)}</label>`).join('')}</div>
+        <h3>Снимок ${i+1} · <span aria-live="polite">${tagStatus(ph)}</span></h3>
+        <div class="p-tags">${people.map(p=>`<label><input type="checkbox" value="${esc(p.id)}" ${(pick.tags.get(ph.src) ?? ph.present)?.includes(p.id)?'checked':''}>${esc(names.get(p.id).name)}</label>`).join('')}</div>
         ${btn('tags','Сохранить отметки',false,`data-index="${i}"`)}</article>`).join('')}
       ${!people.length?anchor(s.id,'ticket','Добавить участников'):''}
     </div><div class="p-column">
@@ -249,6 +306,7 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
   async function cancelMic() {
     const current=recording;
     recording=null;
+    if(current && !current.started) current.opening.abort();
     if(current?.started) {await PomnuVoice.cancel();toast('Запись второй версии отменена при переходе.');}
   }
   function busyVoice(busy) {
@@ -257,23 +315,54 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
   async function receiveAudio(blob) {
     const target=$('#p-review'), sid=active;
     if (!target) return;
-    const local=URL.createObjectURL(blob);
-    target.innerHTML='<p class="help">Расшифровываем…</p><audio controls class="p-audio"></audio>';
-    target.querySelector('audio').src=local;
-    target.querySelector('audio').onloadeddata=()=>URL.revokeObjectURL(local);
-    pick.versionAudio=null;
+    const status=target.querySelector('[role=status]');
+    if (!blob.size || !Memoir.audioExt(blob) || blob.size>25*1024*1024) {
+      status.textContent='Выберите непустую запись MP3, WAV, M4A, MP4, OGG или WebM до 25 МБ.';
+      return;
+    }
+    status.textContent='Расшифровываем…';
+    const failed=$('#p-failed');
+    failed.replaceChildren();
     busyVoice(true);
     try {
-      const result=await API.transcribe(sid,blob);
-      if (!target.isConnected)return;
-      pick.versionAudio=result.audio;
-      $('#p-account').value=result.text;
-      target.querySelector('p').textContent=(await API.health().catch(()=>null))?.stt_mock ?
-        'Тестовый текст. Замените его своими словами.' : 'Проверьте расшифровку перед сохранением.';
-    } catch(err) {
-      if (!target.isConnected)return;
-      pick.versionAudio=err.data?.audio;
-      target.querySelector('p').textContent=pick.versionAudio?'Аудио загружено. Впишите текст вручную.':'Не удалось загрузить аудио. Попробуйте ещё раз.';
+      let result;
+      try {
+        result=await API.transcribe(sid,blob);
+      } catch(err) {
+        // Только запись с подтверждённой длительностью можно приложить без расшифровки.
+        if (!err.data?.audio || !err.data.dur) throw err;
+        result=err.data;
+      }
+      if (!target.isConnected) return;
+      if (!audio(result.audio)) throw Error('Нет записи');
+      const account=$('#p-account'), text=result.text?.trim() || '';
+      const separate=text && text!==account.value.trim() && (account.value.trim() || text.length>account.maxLength);
+      if (text && !separate && !account.value.trim()) account.value=text;
+      status.textContent=separate?'Аудио прикреплено. Расшифровка пока не добавлена к тексту.' :
+        text?'Проверьте текст перед сохранением.':'Аудио прикреплено. Проверьте или впишите текст вручную.';
+      rememberVersion({audio:result.audio,preview:separate?text:''});
+      $('#p-attached').innerHTML=attachedVersion(state.version);
+    } catch {
+      if (!target.isConnected) return;
+      status.textContent=state.version.audio?'Не удалось заменить аудио. Сохранится прежняя запись.':
+        'Аудио не прикреплено. Проверьте файл и соединение.';
+      const retry=document.createElement('button');
+      retry.type='button';
+      retry.className='btn btn-secondary btn-sm';
+      retry.textContent='Повторить загрузку';
+      retry.addEventListener('click',()=>receiveAudio(blob),{once:true});
+      const download=document.createElement('button');
+      download.type='button';
+      download.className='btn btn-ghost btn-sm';
+      download.textContent='Скачать новую запись';
+      download.addEventListener('click',()=>{
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);
+        link.download='Помню-запись.'+Memoir.audioExt(blob);
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      });
+      failed.append(retry,download);
     } finally {if(target.isConnected)busyVoice(false);}
   }
   async function mic() {
@@ -286,16 +375,16 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
       } finally {if(current.b.isConnected)busyVoice(false);}
       return;
     }
-    const b=$('[data-d="mic"]'), current={b};
+    const b=$('[data-d="mic"]'), current={b,opening:new AbortController()};
     busyVoice(true);recording=current;
     stopVoice(); stopSpeak();
     document.querySelectorAll('audio').forEach(a=>a.pause());
     const fail=e=>{if(current.b.isConnected){busyVoice(false);b.textContent='Записать голос';toast(e.message);}recording=null;};
     try {
-      await PomnuVoice.start(()=>{},()=>mic().catch(fail),fail);
+      await PomnuVoice.start(()=>{},()=>mic().catch(fail),fail,null,current.opening.signal);
       if(recording!==current || !b.isConnected){await PomnuVoice.cancel();return;}
       current.started=true; b.disabled=false;b.textContent='Остановить и расшифровать';
-    } catch(e){fail(e);}
+    } catch(e){if(recording===current)fail(e);}
   }
 
   function openRef(id) {
@@ -306,7 +395,7 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
   async function action(b) {
     const op=b.dataset.d;
     if (op==='cite')return openRef(b.dataset.id);
-    if (op==='ask')return await send(b.textContent);
+    if (op==='ask')return await send(b.textContent,true);
     if (op==='clear-chat') {threads.delete(chatSid);return openChat(chatSid);}
     if (op==='mic') return await mic();
     if (op==='narrate') {speak(pick.end?state.scene.end:state.scene.start);return;}
@@ -344,8 +433,44 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
         pick.source=val('link-src');
         return save({kind:'participant',person,source:pick.source,author});
       }
-      case 'version':
-        return save({kind:'version', source:source.id,person:focus.id, author:val('author'), text:val('account'), audio:pick.versionAudio||''});
+      case 'detach-version': {
+        rememberVersion({audio:'',preview:''});
+        $('#p-attached').replaceChildren();
+        $('#p-review [role=status]').textContent='Запись убрана из черновика. Текст оставлен без изменений.';
+        $('#p-account').focus();
+        break;
+      }
+      case 'append-transcript': {
+        const area=$('#p-account'), preview=b.closest('.p-excerpt');
+        const combined=[area.value.trimEnd(),preview.querySelector('p').textContent].filter(Boolean).join('\n\n');
+        if (combined.length>area.maxLength) {
+          toast('Текст длиннее 5 000 знаков. Сократите его или скопируйте нужный фрагмент.');
+          break;
+        }
+        area.value=combined;
+        rememberVersion({preview:''});
+        preview.remove();
+        if (!$('#p-failed').childElementCount) $('#p-review [role=status]').textContent='Проверьте текст перед сохранением.';
+        area.focus();
+        area.setSelectionRange(combined.length,combined.length);
+        break;
+      }
+      case 'version': {
+        rememberVersion();
+        const draft=state.version;
+        if (!draft.requestId) {
+          draft.requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+          writeVersion(draft);
+        }
+        try {
+          await save({kind:'version',source:source.id,person:focus.id,author:val('author'),
+            text:val('account'),audio:draft.audio||'',request_id:draft.requestId});
+        } catch(err) {
+          if (err.status && err.status<500) throw err;
+          throw Error('Не удалось подтвердить сохранение. Повторите его без изменения текста.');
+        }
+        break;
+      }
       case 'age-save':
       case 'compare': {
         const age=Number(val('age')),birth=Number(val('birth'));
@@ -366,8 +491,15 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
         mergeStory(s,res.story);Object.assign(S.people,res.people);Object.assign(S.places,res.places);
         draw();toast('Ответ сохранён');break;
       }
-      case 'tags':
-        return save({kind:'photo',image:state.images[+b.dataset.index].src,present:[...b.closest('article').querySelectorAll('input:checked')].map(el=>el.value)});
+      case 'tags': {
+        const image=state.images[+b.dataset.index].src;
+        const inputs=[...b.closest('article').querySelectorAll('input')];
+        const present=inputs.filter(el=>el.checked).map(el=>el.value);
+        inputs.forEach(el=>el.disabled=true);
+        try {await save({kind:'photo',image,present});}
+        finally {inputs.forEach(el=>el.disabled=false);}
+        break;
+      }
       case 'reveal':
         pick.end=true;pick.guess=scene.choices?.[b.dataset.i]||$('#p-guess')?.value||'';
         stopSpeak();draw();break;
@@ -379,91 +511,203 @@ window.createDiscoveries = function ({S, D, esc, icon, toast, getStory, storySou
     }
   }
   async function change(el) {
+    if (el.type==='checkbox' && el.closest('.p-gallery')) {
+      const card=el.closest('.p-gallery'), ph=state.images[+card.dataset.index];
+      const selected=[...card.querySelectorAll('input:checked')].map(input=>input.value);
+      if (selected.length===(ph.present?.length ?? 0) && selected.every(id=>ph.present.includes(id))) {
+        pick.tags.delete(ph.src);
+      } else pick.tags.set(ph.src,selected);
+      card.querySelector('h3 span').textContent=tagStatus(ph);
+      return;
+    }
     if (el.id==='p-chat-story')return openChat(el.value);
     switch(el.id) {
-      case 'p-episode':pick.source=el.value;delete pick.versionAudio;draw();break;
-      case 'p-person':pick.person=el.value;delete pick.source;delete pick.versionAudio;draw();break;
+      case 'p-episode':pick.source=el.value;draw();break;
+      case 'p-person':pick.person=el.value;delete pick.source;draw();break;
       case 'p-link-person':$('#p-newperson').hidden=!!el.value;break;
       case 'p-scenes':pick.scene=el.value;pick.end=false;stopSpeak();draw();break;
-      case 'p-voice':if(el.files[0]) await receiveAudio(el.files[0]);break;
+      case 'p-voice': {
+        const file=el.files[0];
+        el.value='';
+        if (file) await receiveAudio(file);
+        break;
+      }
       case 'p-upload': {
         const file=el.files[0];
         if(!file)return;
+        el.value='';
         const progress=$('#p-progress'), sid=active;
-        progress.textContent='Загружаем снимок…';
-        busyVoice(true);
-        try {
-          const photo=await API.upload(file,sid);
-          const result=await API.discovery(sid,{kind:'photo',image:photo.src,checked:false});
-          S.discoveries[result.id]=result.entry;
+        if(!file.size || file.size>10*1024*1024) {
+          progress.textContent='Выберите непустой снимок до 10 МБ.';
+          return;
+        }
+        let photo;
+        const upload=async()=>{
           if(!progress.isConnected)return;
-          draw();document.querySelector('.p-gallery:last-child')?.scrollIntoView({block:'center'});
-        } finally {if(progress.isConnected){busyVoice(false);progress.textContent='При ошибке загрузки выберите файл повторно.';el.value='';}}
+          progress.textContent=photo?'Добавляем в альбом…':'Загружаем снимок…';
+          busyVoice(true);
+          try {
+            photo ||= await API.upload(file,{galleryStory:sid});
+            const result=await API.discovery(sid,{kind:'photo',image:photo.src,checked:false});
+            S.discoveries[result.id]=result.entry;
+            if(!progress.isConnected)return;
+            const known=state.images.findIndex(p=>p.src===photo.src);
+            if(known<0) {
+              draw();
+            } else {
+              busyVoice(false);
+              progress.textContent='Этот снимок уже есть в альбоме.';
+            }
+            const index=state.images.findIndex(p=>p.src===photo.src);
+            const card=document.querySelectorAll('.p-gallery')[index];
+            card?.focus({preventScroll:true});
+            card?.scrollIntoView({block:'center'});
+            toast(known<0?'Фото добавлено':'Этот снимок уже есть в альбоме');
+          } catch(error) {
+            if(!progress.isConnected)return;
+            busyVoice(false);
+            if(error.status && error.status<500 && error.status!==429) {
+              progress.textContent=error.message;
+              return;
+            }
+            progress.textContent='Не удалось добавить фото. Проверьте соединение. ';
+            const retry=document.createElement('button');
+            retry.className='btn btn-secondary btn-sm';
+            retry.type='button';
+            retry.textContent='Повторить загрузку';
+            retry.addEventListener('click',upload,{once:true});
+            progress.append(retry);
+          }
+        };
+        await upload();
         break;
       }
     }
   }
 
-  const threads=new Map(), pending=new Set();
+  const threads=new Map(), pending=new Set(), drafts=new Map();
   let chatSid;
   const jumpLabels={talk:'Продолжить разговор',chapter:'Открыть главы',archive:'Люди и события'};
+  const prompts=['Что спросить дальше?', 'Кого ещё спросить?', 'Проверить даты', 'Как собрать главу?'];
   function openChat(sid) {
-    const s=getStory(sid||S.route.sid)||homeStory();
+    const s=getStory(sid||S.route.sid||chatSid)||homeStory();
     if(!s)return toast('Сначала создайте историю');
     chatSid=s.id;
-    const {cast,sources}=readStory(s);
+    const {cast}=readStory(s);
     const missing=cast.find(p=>p.missing.length);
-    const advice=missing ? `Можно дополнить рассказ. ${missing.name} упоминается в истории, но для части эпизодов пока нет второго свидетельства.` :
-      s.continueNote || (sources.length?'О чём вы хотите узнать подробнее?':'Начните со знакомства и одного памятного эпизода.');
+    const advice=missing ? `Кто ещё помнит этот эпизод? В рассказе упоминается ${missing.name}.` : s.continueNote;
+    const context=S.stories.length>1
+      ? `<label class="p-context"><span aria-hidden="true">${esc(s.title)}</span>${icon('i-chevron-down')}
+          <select id="p-chat-story" aria-label="История для вопроса">${options(S.stories.map(st=>[st.id,st.title]),s.id)}</select>
+        </label>`
+      : `<span class="p-context">${esc(s.title)}</span>`;
     openSheet('Хранитель воспоминаний',`<section class="p-chat">
-      <div class="keeper-welcome"><svg class="spark" aria-hidden="true"><use href="#spark"></use></svg><p>Я помогу найти слова близких и подскажу, о чём спросить дальше.</p></div>
-      ${select('p-chat-story','Сейчас разбираем',S.stories.map(st=>[st.id,st.title]),s.id)}
-      <div class="p-reply"><p>${esc(advice)}</p>${anchor(s.id,missing?'ticket':'talk',missing?'Второй билет':'Перейти к интервью')}</div>
-      <div class="od-cluster p-questions">${['Что спросить дальше?', 'Кого ещё спросить?', 'Проверить даты', 'Как собрать главу?'].map(x=>btn('ask',x)).join('')}</div>
-      <div id="p-log" role="log" aria-live="polite"></div>
-      <form id="p-chat-form"><label for="p-query" class="field-label">Ваш вопрос об истории</label>
-        <div class="p-query"><input class="input" maxlength="800" required id="p-query" autocomplete="off" placeholder="Например, кто такой Виктор?">
-        <button class="btn btn-primary" aria-label="Спросить">${icon('i-arrow-right')}</button></div>
-        <div class="p-clear"><span class="help">Чат хранится в этой вкладке</span><button type="button" data-d="clear-chat" class="link-btn">Очистить</button></div>
-      </form></section>`);
-    $('#p-chat-form').onsubmit=e=>{e.preventDefault();send($('#p-query').value);};
+      ${context}
+      <div id="p-log" role="log" aria-label="Разговор с Хранителем" aria-live="polite"></div>
+      <form id="p-chat-form" class="p-query">
+        <textarea rows="1" maxlength="800" required id="p-query" autocomplete="off" enterkeyhint="send"
+          aria-label="Вопрос об истории" placeholder="Спросите об истории…"></textarea>
+        <button type="submit" class="btn btn-primary" aria-label="Спросить" disabled>${icon('i-arrow-up')}</button>
+      </form>
+      <div class="p-chat-tools">
+        <details class="p-questions">
+          <summary>Подсказки ${icon('i-chevron-down')}</summary>
+          <div class="p-prompts">
+            ${prompts.map(x=>btn('ask',x)).join('')}
+            ${advice?`<p>${esc(advice)}</p>`:''}
+            ${anchor(s.id,missing?'ticket':'talk',missing?'Кого ещё расспросить':'Перейти к интервью')}
+          </div>
+        </details>
+        <button type="button" data-d="clear-chat" class="p-clear" hidden aria-label="Очистить чат об этой истории">Очистить чат</button>
+      </div>
+    </section>`);
+    $('#sheetTitle').insertAdjacentHTML('afterbegin','<svg class="spark" aria-hidden="true"><use href="#spark"></use></svg>');
+    const query=$('#p-query'), form=$('#p-chat-form');
+    query.value=drafts.get(s.id)||'';
+    query.oninput=()=>{
+      if(query.value)drafts.set(s.id,query.value);
+      else drafts.delete(s.id);
+      updateComposer();
+    };
+    query.onkeydown=e=>{
+      if(e.key==='Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    };
+    form.onsubmit=e=>{e.preventDefault();send(query.value);};
     paintChat();
+    if(!matchMedia('(pointer:coarse)').matches && !query.disabled)query.focus({preventScroll:true});
+  }
+  function updateComposer() {
+    const query=$('#p-query');
+    query.style.height='auto';
+    query.style.height=query.scrollHeight+'px';
+    $('#p-chat-form button').disabled=query.disabled || !query.value.trim();
+  }
+  function chatMessage(m) {
+    const question=`<div class="p-ask">${esc(m.question)}</div>`;
+    if(!m.reply)return question+`<p class="help">${m.failed?'Не удалось получить ответ. Повторите вопрос.':'Сверяю с архивом…'}</p>`;
+    const {mode,answer,refs,page}=m.reply;
+    const sources=refs.filter(id=>S.sources[id]||S.discoveries[id])
+      .map(id=>cite({...(S.sources[id]||S.discoveries[id]),id}));
+    const label=mode==='ai'?'ИИ · по материалам истории':mode==='fallback'?'ИИ недоступен · поиск по архиву':'Поиск по архиву';
+    const origin=mode==='ai'?'ИИ · ':mode==='fallback'?'ИИ недоступен · ':'';
+    const next=pages[page]?.[0]||jumpLabels[page];
+    return question+`<div class="p-reply">
+      <p>${esc(answer)}</p>
+      ${sources.length?`<details><summary>${origin}Источники · ${sources.length} ${icon('i-chevron-down')}</summary>${sources.join('')}</details>`:`<small>${label}</small>`}
+      ${next?anchor(chatSid,page,next):''}
+    </div>`;
   }
   function paintChat() {
-    if (!$('#p-log'))return;
-    const busy=pending.has(chatSid);
-    $('.p-chat').classList.toggle('thinking',busy);
-    $('#p-log').innerHTML=(threads.get(chatSid)||[]).map(m=>
-      `<div class="p-ask">${esc(m.question)}</div>`+(m.reply?
-      `<div class="p-reply"><span class="eyebrow">${m.reply.mode==='ai'?'ИИ · по материалам истории':m.reply.mode==='fallback'?'ИИ недоступен · поиск по архиву':'Поиск по архиву'}</span>
-      <p>${esc(m.reply.answer)}</p>
-      ${m.reply.refs.map(id=>S.sources[id]||S.discoveries[id]?cite({...(S.sources[id]||S.discoveries[id]),id}):'').join(' ')}
-      ${anchor(chatSid,m.reply.page,pages[m.reply.page]?.[0]||jumpLabels[m.reply.page])}</div>`:
-      `<p class="help">${m.failed?'Не удалось получить ответ. Повторите вопрос.':'Сверяю с архивом…'}</p>`)).join('');
-    $('#p-chat-form button').disabled=busy;
+    const log=$('#p-log');
+    if (!log)return;
+    const busy=pending.has(chatSid), messages=threads.get(chatSid)||[];
+    $('#sheetTitle .spark').classList.toggle('thinking',busy);
+    log.innerHTML=messages.map(chatMessage).join('');
+    log.hidden=!messages.length;
+    $('.p-clear').hidden=!messages.length;
     $('#p-query').disabled=busy;
     document.querySelectorAll('.p-chat [data-d]').forEach(b=>b.disabled=busy);
-    if (!busy)$('#p-query').focus({preventScroll:true});
-    $('#sheetBody').scrollTop=threads.get(chatSid)?.length ? $('#sheetBody').scrollHeight : 0;
+    updateComposer();
+    const last=log.lastElementChild?.previousElementSibling;
+    if(last)log.scrollTop=last.offsetTop;
   }
-  async function send(q) {
+  async function send(q,preset=false) {
     const sid=chatSid;
     if(!q.trim() || pending.has(sid))return;
     const msgs=threads.get(sid)||[];
     const previous=msgs.at(-1)?.question||'';
     const m={question:q.trim()};
     pending.add(sid);$('#ask-pomnu').classList.add('thinking');msgs.push(m);threads.set(sid,msgs.slice(-18));
-    $('#p-query').value='';paintChat();
+    $('.p-questions').open=false;
+    if(!preset) { drafts.delete(sid); $('#p-query').value=''; }
+    paintChat();
     try {
       m.reply=await API.assistant(sid,m.question,previous);
       if (m.reply.refs.length && !document.documentElement.matches('.still,.keyboard')) {
-        const light=$('#sheet[open] #p-log') && sid===chatSid ? $('.keeper-welcome .spark') : $('#ask-pomnu .spark');
+        const light=$('#sheet[open] #p-log') && sid===chatSid ? $('#sheetTitle .spark') : $('#ask-pomnu .spark');
         light?.classList.add('found');
         light?.addEventListener('animationend',()=>light.classList.remove('found'),{once:true});
       }
     }
-    catch {m.failed=true;}
-    finally {pending.delete(sid);$('#ask-pomnu').classList.toggle('thinking',!!pending.size);if(chatSid===sid)paintChat();}
+    catch {
+      m.failed=true;
+      if(!preset) {
+        drafts.set(sid,q);
+        if(chatSid===sid && $('#p-query'))$('#p-query').value=q;
+      }
+    }
+    finally {
+      pending.delete(sid);
+      $('#ask-pomnu').classList.toggle('thinking',!!pending.size);
+      if(chatSid===sid && $('#sheet[open] #p-log')) {
+        paintChat();
+        if(document.activeElement===document.body && !matchMedia('(pointer:coarse)').matches)
+          $('#p-query').focus({preventScroll:true});
+      }
+    }
   }
 
   $('#ask-pomnu').onclick=()=>{

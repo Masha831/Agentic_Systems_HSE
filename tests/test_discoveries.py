@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import test_voice  # noqa: F401 — настраивает временную БД и MOCK до импорта приложения
-from fastapi.testclient import TestClient
+from archive_client import TestClient
 from PIL import Image
 
 from backend.app import config, llm, store
@@ -39,6 +39,61 @@ class Discoveries(unittest.TestCase):
         src = self.post("answers", text="В 1974 году ехали с Верой в Омск.", typed=True)["sourceId"]
         who = self.save("participant", source=src, author="Вера")["person"]
         return {"source": src, "person": who, "author": "Вера", "text": "Мы поехали в 1975 году."}
+
+    def test_stale_tab_answer_is_not_added_to_next_chapter(self):
+        self.episode()
+        url = self.root + "answers"
+        data = {"typed": True, "session": 1, "text": "На станции был киоск."}
+        headers = {"Idempotency-Key": "station-episode"}
+        original = self.client.post(url, json=data, headers=headers)
+        self.assertEqual(original.status_code, 200)
+        self.post("chapters?session=1")
+        sources = store.list_("source", self.sid)
+        replay = self.client.post(url, json=data, headers=headers)
+        self.assertEqual(replay.json()["sourceId"], original.json()["sourceId"])
+        for options in ({}, {"Idempotency-Key": "later-episode"}):
+            stale = self.client.post(url, json=data, headers=options)
+            self.assertEqual(stale.status_code, 409)
+            self.assertEqual(stale.json()["detail"]["currentSession"], 2)
+        self.assertEqual(store.list_("source", self.sid), sources)
+        saved = self.client.post(url, json=data | {"session": 2}, headers=options)
+        self.assertEqual(saved.json()["source"]["session"], 2)
+
+    def test_chapter_retry_returns_edited_copy_without_closing_next_interview(self):
+        self.episode()
+        first = self.post("chapters?session=1")
+        cid = first["chapterId"]
+        self.assertEqual(first["chapter"]["session"], 1)
+        renamed = self.client.patch(f"/api/chapters/{cid}/title",
+                                    json={"previous": first["chapter"]["title"], "value": "Наш поезд"})
+        self.assertEqual(renamed.status_code, 200)
+        new_id = self.post("answers", text="А летом мы поехали в Тулу.", typed=True)["sourceId"]
+        with patch.object(editor, "run", AsyncMock()) as run:
+            retry = self.post("chapters?session=1")
+            self.post("chapters?session=3", 400)
+            run.assert_not_awaited()
+        self.assertEqual(retry["chapterId"], cid)
+        self.assertEqual(retry["chapter"]["title"], "Наш поезд")
+        self.assertEqual(retry["story"]["interview"]["session"], 2)
+        self.assertEqual(retry["story"]["chapters"], [cid])
+        self.assertEqual(self.post("chapters?session=2")["chapter"]["sources"], [new_id])
+
+    def test_chapter_transaction_rolls_back_if_story_was_removed(self):
+        cid = self.sid + "-missing"
+        with self.assertRaises(KeyError):
+            store.save_chapter(cid, {"story": cid}, {"id": cid})
+        self.assertIsNone(store.get("chapter", cid))
+
+    def test_version_retries_are_idempotent_and_cannot_replace_previous_text(self):
+        fields = self.episode()
+        key = "a" * 32
+        first = self.save("version", **fields, request_id=key)
+        self.assertEqual(self.save("version", **fields, request_id=key), first)
+        self.save("version", 409, **(fields | {"text": "Иная версия"}), request_id=key)
+        self.assertEqual(store.list_("discovery", self.sid), {first["id"]: first["entry"]})
+        another = self.save("version", **fields, request_id="b" * 32)
+        self.assertNotEqual(first["id"], another["id"])
+        self.assertNotEqual(self.save("version", **fields)["id"], first["id"])
 
     def test_photo_on_introduction_reaches_one_source_and_one_chapter_block(self):
         image = self.photo()
@@ -100,6 +155,33 @@ class Discoveries(unittest.TestCase):
         self.assertEqual(self.save("photo", image=image)["entry"]["present"], [])
         self.assertEqual(self.save("photo", image=image, present=[data["person"]] * 2)["id"], key)
         self.assertEqual(store.get("discovery", key)["present"], [data["person"]])
+
+    def test_gallery_retry_preserves_people_and_is_scoped_to_story(self):
+        pid = self.episode()["person"]
+        image = self.photo(self.sid)["src"]
+        tagged = self.save("photo", image=image, present=[pid])
+        repeated = self.photo(self.sid)["src"]
+        self.assertEqual(image, repeated)
+        self.assertEqual(self.save("photo", image=repeated, checked=False), tagged)
+        self.assertEqual(len(store.list_("gallery_image", self.sid)), 1)
+        other = self.client.post("/api/stories", json={"title": "Другая", "narrator": "Я"}).json()["id"]
+        self.addCleanup(store.delete_story, other)
+        self.assertNotEqual(self.photo(other)["src"], image)
+        self.save("photo", image=image, present=[])
+        self.assertEqual(self.save("photo", image=image, checked=False)["entry"]["present"], [])
+
+    def test_upload_keeps_phone_orientation_and_rejects_truncated_jpeg(self):
+        data = io.BytesIO()
+        exif = Image.Exif()
+        exif[274] = 6
+        Image.new("RGB", (80, 40)).save(data, "JPEG", exif=exif)
+        def send(raw):
+            return self.client.post("/api/uploads", data={"gallery_story": self.sid},
+                                    files={"file": ("phone.jpg", raw, "image/jpeg")})
+        photo = send(data.getvalue()).json()
+        self.assertEqual((photo["w"], photo["h"]), (40, 80))
+        self.assertEqual(self.client.get(photo["src"]).content, data.getvalue())
+        self.assertEqual(send(data.getvalue()[:-10]).status_code, 400)
 
     def test_assistant_scopes_and_validates_references(self):
         data = self.episode()

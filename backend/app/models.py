@@ -69,6 +69,7 @@ class Source(BaseModel):
     n: int
     date: str = "сегодня"
     q: str = ""
+    prompts: list[str] = Field(default_factory=list)
     dur: str = "0:00"
     text: str
     typed: bool = False
@@ -124,6 +125,7 @@ class InterviewState(BaseModel):
 
 
 class Story(BaseModel):
+    quick: bool = False  # первый ответ сразу идёт в главу
     id: str
     type: Literal["family", "travel", "love", "path"] = "family"
     title: str
@@ -158,6 +160,7 @@ class StoryBlock(BaseModel):
 
 class Chapter(BaseModel):
     story: str
+    session: Optional[int] = None
     n: int
     title: str
     sources: list[str] = Field(default_factory=list)
