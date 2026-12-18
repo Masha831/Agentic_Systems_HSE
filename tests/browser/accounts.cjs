@@ -1,0 +1,81 @@
+const assert=require('node:assert/strict');
+const isolated=require('./isolated.cjs');
+
+async function check(browser,root,tmp,width) {
+  const errors=[];
+  async function person(name,login) {
+    const p=await browser.newPage({viewport:{width,height:width===320?568:840},reducedMotion:'reduce'});
+    p.setDefaultTimeout(5500);
+    p.on('pageerror',e=>errors.push(e.message));
+    await p.route('**/*',r=>r.request().url().startsWith(root+'/')?r.continue():r.abort());
+    await p.goto(root+'/#/');
+    await p.click('[data-action=open-drawer]');
+    await p.click('.account-entry');
+    await p.click('[data-profile=register]');
+    await p.fill('[name=name]',name);
+    await p.fill('[name=login]',login+width);
+    await p.fill('[name=password]','пробный-пароль');
+    await p.click('.account-form [type=submit]');
+    await p.waitForFunction(()=>!!window.POMNU?.user?.login);
+    await p.waitForSelector('[data-profile=create]');
+    return p;
+  }
+  async function fit(p) {
+    assert(await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog[open],dialog[open] .sheet-body')].every(e=>e.scrollWidth<=e.clientWidth+1)));
+  }
+  const a=await person('Анна','anna');
+  await a.click('[data-profile=create]');
+  await a.fill('[name=name]','Орловы');
+  await a.click('.account-form [type=submit]');
+  const code=await a.innerText('.account-form output');
+  await fit(a);
+  await a.keyboard.press('Escape');
+  await a.waitForSelector('.current-book');
+  await fit(a);
+  await a.click('[data-mode=text]');
+  await a.waitForSelector("#typed");
+  const first=a.url();
+  await a.fill('#typed','Привет, это первый рассказ');
+  await a.click('[data-action=save-typed]');
+  await a.waitForSelector('.noted');
+  await a.click('.mast-inner .brand');
+  await a.click('[data-mode=text]');
+  await a.waitForSelector('#typed');
+  assert.notEqual(a.url(),first);
+  assert.equal(await a.inputValue('#typed'),'');
+  assert.equal(await a.getAttribute('#typed','placeholder'),'Я помню…');
+  assert.equal(await a.locator('.noted').count(),0);
+  const b=await person('Ирина','ira');
+  await b.click('[data-profile=join]');
+  await b.fill('[name=code]',code.toLowerCase());
+  await b.click('.account-form [type=submit]');
+  await b.waitForSelector('.current-book');
+  await b.goto(root+'/#/library');
+  await b.click('.pending-line');
+  await b.waitForSelector('.noted');
+  assert.equal(b.url(),first);
+  assert.match(await b.innerText('.noted'),/первый рассказ/);
+  await b.click('.mast-inner .brand');
+  await b.click('.current-book');
+  await fit(b);
+  await b.click('[data-profile="family/personal"]');
+  await b.waitForFunction(()=>window.POMNU?.user?.family?.active===false);
+  assert(!await b.evaluate(()=>JSON.stringify(window.POMNU.stories).includes('первый рассказ')));
+  await b.click('.current-book');
+  await b.click('[data-profile=logout]');
+  await b.waitForFunction(()=>window.POMNU?.user?.login===null);
+  await b.click('[data-action=open-drawer]');
+  await b.click('.account-entry');
+  await b.fill('[name=login]','ira'+width);
+  await b.fill('[name=password]','пробный-пароль');
+  await b.click('.account-form [type=submit]');
+  await b.waitForSelector('.current-book');
+  await b.click('.current-book');
+  await b.click('[data-profile="family/shared"]');
+  await b.waitForFunction(()=>window.POMNU?.user?.family?.active);
+  assert(await b.evaluate(()=>JSON.stringify(window.POMNU.stories).includes('первый рассказ')));
+  assert.deepEqual(errors,[]);
+  await a.close();await b.close();
+  console.log(width,'family OK');
+}
+isolated(check).catch(e=>{console.error(e);process.exitCode=1});

@@ -53,8 +53,8 @@ def _key(src: str) -> str:
 def _jpeg(src: str) -> bytes:
     if not re.fullmatch(r"/media/[0-9a-f]{32}\.(jpg|png|webp)", src):
         raise ValueError("Not a local photo upload")
-    path = config.MEDIA_DIR / src.rsplit("/", 1)[-1]
-    if path.is_symlink() or path.resolve().parent != config.MEDIA_DIR.resolve():
+    path = store.media_dir() / src.rsplit("/", 1)[-1]
+    if path.is_symlink() or path.resolve().parent != store.media_dir().resolve():
         raise ValueError("Invalid photo path")
     if path.stat().st_size > 10 * 1024 * 1024:
         raise ValueError("Photo too large")

@@ -9,12 +9,25 @@ from . import store, orchestrator
 # Демонстрационный сервер запускается одним процессом, без --workers.
 _locks: dict[str, asyncio.Lock] = {}
 
-async def deliver(sid: str, payload: dict, key: str):
+def story_lock(sid: str) -> asyncio.Lock:
+    return _locks.setdefault(sid, asyncio.Lock())
+
+
+def check_session(sid: str, expected: int | None):
+    story = store.get("story", sid)
+    if not story:
+        raise HTTPException(404, "История не найдена")
+    current = story["interview"]["session"]
+    if expected is not None and expected != current:
+        raise HTTPException(409, {"message": "Этот разговор уже завершён.", "currentSession": current})
+
+
+async def deliver(sid: str, payload: dict, key: str, session: int | None = None):
     if not re.fullmatch(r'[A-Za-z0-9_-]{8,100}', key):
         raise HTTPException(400, 'Некорректный Idempotency-Key')
     fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     request_id = hashlib.sha256(f'{sid}:{key}'.encode()).hexdigest()
-    async with _locks.setdefault(sid, asyncio.Lock()):
+    async with story_lock(sid):
         existing = store.get('answer_request', request_id)
         if existing:
             if existing['fingerprint'] != fingerprint:
@@ -25,8 +38,7 @@ async def deliver(sid: str, payload: dict, key: str):
             if existing.get('sourceId'):
                 detail['sourceId'] = existing['sourceId']
             raise HTTPException(409, detail)
-        if not store.get('story', sid):
-            raise HTTPException(404, 'История не найдена')
+        check_session(sid, session)
         before = set(store.list_('source', sid))
         record = {'fingerprint': fingerprint, 'status': 'pending', 'story': sid}
         store.put('answer_request', request_id, record)

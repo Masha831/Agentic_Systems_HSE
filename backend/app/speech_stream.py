@@ -97,7 +97,7 @@ async def handle(ws: WebSocket, sid: str):
         if first.get('type') != 'start' or type(rate) is not int or rate not in {8000, 16000, 48000}:
             raise ValueError('Неподдерживаемый формат потока')
         name = f'{uuid.uuid4().hex}.wav'
-        path = config.MEDIA_DIR / name
+        path = store.media_dir() / name
         queue = asyncio.Queue(maxsize=20)
         transcript = Transcript()
         size = 0

@@ -15,7 +15,7 @@ TEST_DIR = tempfile.TemporaryDirectory()
 os.environ['MOCK'] = '1'
 os.environ['DB_PATH'] = str(Path(TEST_DIR.name) / 'test.sqlite')
 os.environ['MEDIA_DIR'] = str(Path(TEST_DIR.name) / 'media')
-from fastapi.testclient import TestClient
+from archive_client import TestClient
 import httpx
 from PIL import Image
 from backend.app.main import app
@@ -38,16 +38,40 @@ class VoiceHTTPTests(unittest.TestCase):
         self.sid = r.json()['id']
 
     @unittest.skipUnless(shutil.which('ffprobe'), 'requires ffprobe')
+    def test_demo_audio_keeps_original_without_inventing_a_transcript(self):
+        data = wav_bytes()
+        with patch.object(speech.config, 'STT_MOCK', True):
+            response = self.client.post(f'/api/stories/{self.sid}/transcribe', files={'audio': ('a.wav', data, 'audio/wav')})
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            self.assertEqual(result['text'], '')
+            self.assertEqual(self.client.get(result['audio']).content, data)
+            retry = self.client.post(f'/api/stories/{self.sid}/transcribe/retry', data={'audio': result['audio']})
+            self.assertEqual(retry.json(), result)
+
+    @unittest.skipUnless(shutil.which('ffprobe'), 'requires ffprobe')
     def test_stt_failure_keeps_audio_retry_keeps_duration_and_story(self):
         with patch.object(speech, 'transcribe', AsyncMock(side_effect=RuntimeError('Нет связи'))):
             r = self.client.post(f'/api/stories/{self.sid}/transcribe', files={'audio': ('a.wav', wav_bytes(), 'audio/wav')})
         self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.json()['detail']['dur'], '0:01')
         audio = r.json()['detail']['audio']
         self.assertEqual(self.client.get(audio).content, wav_bytes())
         with patch.object(speech, 'transcribe', AsyncMock(return_value='Настоящий ответ')):
             retry = self.client.post(f'/api/stories/{self.sid}/transcribe/retry', data={'audio': audio})
         self.assertEqual(retry.json(), {'text': 'Настоящий ответ', 'audio': audio, 'dur': '0:01'})
         self.assertEqual(self.client.post('/api/stories/other/transcribe/retry', data={'audio': audio}).status_code, 404)
+
+    def test_manual_transcript_requires_playable_recording_within_limit(self):
+        with patch.object(speech, 'transcribe', AsyncMock()) as stt:
+            for duration in (0, 302):
+                with self.subTest(duration=duration), patch.object(speech, 'audio_duration', return_value=duration):
+                    response = self.client.post(f'/api/stories/{self.sid}/transcribe',
+                                                files={'audio': ('a.wav', wav_bytes(), 'audio/wav')})
+                    self.assertEqual(response.status_code, 502)
+                    self.assertNotIn('dur', response.json()['detail'])
+                    self.assertIn('audio', response.json()['detail'])
+            stt.assert_not_awaited()
 
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'requires ffmpeg')
     def test_browser_webm_without_duration_is_accepted(self):
@@ -237,9 +261,9 @@ class ElevenLabsSpeechTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(speech.config, 'ELEVENLABS_VOICE_ID', ''):
             with self.assertRaisesRegex(RuntimeError, 'ELEVENLABS_VOICE_ID'): await speech.synthesize('Вопрос?')
 
-    async def test_mock_returns_test_text_and_tts_unavailable(self):
+    async def test_mock_requires_manual_text_and_tts_unavailable(self):
         with patch.multiple(speech.config, STT_MOCK=True, TTS_MOCK=True):
-            self.assertEqual(await speech.transcribe(self.audio), speech.MOCK_TEXT)
+            self.assertEqual(await speech.transcribe(self.audio), "")
             with self.assertRaises(RuntimeError): await speech.synthesize('Вопрос?')
 
     def test_tts_endpoint_maps_any_failure_to_503(self):

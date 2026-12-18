@@ -46,14 +46,12 @@ class Editor(Agent[EditorResult]):
         """Как в прототипе: абзац = ответ с автоподсветкой имён, плюс цитата из первого ответа."""
         blocks: list[StoryBlock] = []
         for id, x in ctx["session_sources"].items():
-            if x.get("photo"):
-                blocks.append(StoryBlock(t="fig", img=x["photo"], caption="Фото из разговора.", credit="Загружено вами"))
             blocks.append(StoryBlock(t="p", src=id, text=autolink(x, ctx)))
         first = next(((id, x) for id, x in ctx["session_sources"].items() if not x.get("typed")), None)
         if first:
             sent = (re.match(r"[^.!?…]+[.!?…]", first[1]["text"]) or [first[1]["text"]])[0].strip().rstrip(".")
             blocks.insert(min(1, len(blocks)), StoryBlock(t="quote", src=first[0], by=ctx["story"].get("narratorId"), text=sent))
-        turns = [t for t in ctx["story"]["interview"].get("turns", []) if t.get("topicTitle")]
+        turns = [t for t in ctx["story"]["interview"].get("turns", []) if t.get("src") in ctx["session_sources"] and t.get("topicTitle")]
         return EditorResult(title=turns[0]["topicTitle"] if turns else f"Глава {len(ctx['chapters']) + 1}", blocks=blocks)
 
     def postprocess(self, res: EditorResult, ctx: dict) -> EditorResult:
@@ -63,12 +61,31 @@ class Editor(Agent[EditorResult]):
             k, id, label = m.groups()
             ok = id in (ctx["people"] if k == "p" else ctx["places"])
             return m.group(0) if ok else label
+
+        # Вставляем только реальные фотографии, связанные с ответом.
+        pictures = {key: x["photo"] for key, x in srcs.items() if x.get("photo")}
+        blocks = []
         for b in res.blocks:
+            if b.t == "fig" or (b.t == "p" and b.src not in srcs):
+                continue
+            if b.src in pictures:
+                blocks.append(StoryBlock(t="fig", src=b.src, img=pictures.pop(b.src), caption="Фото из разговора."))
             b.text = TOK.sub(fix, b.text or "")
-            if b.src and b.src not in srcs:
-                b.src = next(iter(srcs), None)
-            if b.t == "quote" and b.src and not b.dur:
-                b.dur = srcs[b.src].get("dur", "0:10") if b.src in srcs else "0:10"
+            if b.src not in srcs:
+                b.src = None
+            if b.t == "quote":
+                b.text = TOK.sub(r"\3", b.text).strip("«» ")
+                quote = b.text.strip(". ").casefold()
+                if not b.src or not quote or quote not in srcs[b.src]["text"].casefold():
+                    continue
+                b.dur = srcs[b.src].get("dur", "0:00")
+                b.by = ctx.get("story", {}).get("narratorId")
+            blocks.append(b)
+        if not any(b.t in ("p", "quote") for b in blocks):
+            blocks.extend(StoryBlock(t="p", src=key, text=autolink(x, ctx)) for key, x in srcs.items())
+        for key, photo in pictures.items():
+            blocks.append(StoryBlock(t="fig", src=key, img=photo, caption="Фото из разговора."))
+        res.blocks = blocks
         return res
 
 

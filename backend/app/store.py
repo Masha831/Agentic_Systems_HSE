@@ -8,60 +8,141 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Optional
 
 from . import config
 
-KINDS = ("story", "person", "place", "event", "source", "chapter")
+KINDS = ("story", "person", "place", "event", "source", "chapter", "discovery")
 
 _lock = threading.Lock()
-_conn = sqlite3.connect(config.DB_PATH, check_same_thread=False)
-_conn.execute(
-    "CREATE TABLE IF NOT EXISTS docs (kind TEXT, id TEXT, story TEXT, data TEXT, "
-    "seq INTEGER PRIMARY KEY AUTOINCREMENT, UNIQUE(kind, id))"
-)
-_conn.commit()
+
+
+def _open(path):
+    conn = sqlite3.connect(path, check_same_thread=False)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS docs (kind TEXT, id TEXT, story TEXT, data TEXT, "
+        "seq INTEGER PRIMARY KEY AUTOINCREMENT, UNIQUE(kind, id))"
+    )
+    return conn
+
+
+_connection = ContextVar("book_connection", default=_open(config.DB_PATH))
+_media = ContextVar("book_media", default=config.MEDIA_DIR)
+
+
+def media_dir():
+    return _media.get()
+
+
+@contextmanager
+def archive(space: str, seed=False):
+    if space == "legacy":
+        yield
+        return
+    from .accounts import BOOKS
+    folder = BOOKS / space
+    media = folder / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    db = _open(folder / "book.sqlite3")
+    conn_token = _connection.set(db)
+    media_token = _media.set(media)
+    try:
+        if seed:
+            seed_if_empty()
+        yield
+    finally:
+        _media.reset(media_token)
+        _connection.reset(conn_token)
+        db.close()
 
 
 def get(kind: str, id: str) -> Optional[dict]:
-    row = _conn.execute("SELECT data FROM docs WHERE kind=? AND id=?", (kind, id)).fetchone()
+    row = _connection.get().execute("SELECT data FROM docs WHERE kind=? AND id=?", (kind, id)).fetchone()
     return json.loads(row[0]) if row else None
+
+
+def replace_item(kind: str, id: str, field: str, index: Optional[int], previous: Any, new: Any) -> bool:
+    """Сравниваем только редактируемый элемент. Правки соседних абзацев сохраняются."""
+    with _lock:
+        obj = get(kind, id)
+        if obj is None:
+            raise KeyError(id)
+        if index is None:
+            items, key = obj, field
+        else:
+            items, key = obj.get(field, []), index
+            if not 0 <= index < len(items):
+                return False
+        if items[key] == new:  # повтор после обрыва связи
+            return True
+        if items[key] != previous:
+            return False
+        items[key] = new
+        with _connection.get():
+            _connection.get().execute("UPDATE docs SET data=? WHERE kind=? AND id=?",
+                          (json.dumps(obj, ensure_ascii=False), kind, id))
+        return True
 
 
 def put(kind: str, id: str, data: dict, story: Optional[str] = None) -> dict:
     story = story or data.get("story") or (id if kind == "story" else None)
     with _lock:
-        _conn.execute(
+        _connection.get().execute(
             "INSERT INTO docs (kind, id, story, data) VALUES (?, ?, ?, ?) "
             "ON CONFLICT(kind, id) DO UPDATE SET story=excluded.story, data=excluded.data",
             (kind, id, story, json.dumps(data, ensure_ascii=False)),
         )
-        _conn.commit()
+        _connection.get().commit()
     return data
+
+
+def save_chapter(cid: str, chapter: dict, story: dict) -> None:
+    """Вставка главы и закрытие сессии должны фиксироваться вместе."""
+    sid = story["id"]
+    with _lock, _connection.get():
+        _connection.get().execute("INSERT INTO docs (kind,id,story,data) VALUES ('chapter',?,?,?)",
+                      (cid, sid, json.dumps(chapter, ensure_ascii=False)))
+        updated = _connection.get().execute("UPDATE docs SET data=? WHERE kind='story' AND id=?",
+                                (json.dumps(story, ensure_ascii=False), sid))
+        if not updated.rowcount:
+            raise KeyError(sid)
+
+
+def register_discovery(key: str, data: dict) -> dict:
+    """При повторной регистрации возвращаем исходную запись без перезаписи."""
+    with _lock, _connection.get():
+        _connection.get().execute(
+            "INSERT INTO docs (kind, id, story, data) VALUES ('discovery', ?, ?, ?) "
+            "ON CONFLICT(kind, id) DO NOTHING",
+            (key, data["story"], json.dumps(data, ensure_ascii=False)),
+        )
+        return get("discovery", key)
 
 
 def list_(kind: str, story: Optional[str] = None) -> dict[str, dict]:
     if story is None:
-        rows = _conn.execute("SELECT id, data FROM docs WHERE kind=? ORDER BY seq", (kind,))
+        rows = _connection.get().execute("SELECT id, data FROM docs WHERE kind=? ORDER BY seq", (kind,))
     else:
-        rows = _conn.execute("SELECT id, data FROM docs WHERE kind=? AND story=? ORDER BY seq", (kind, story))
+        rows = _connection.get().execute("SELECT id, data FROM docs WHERE kind=? AND story=? ORDER BY seq", (kind, story))
     return {id: json.loads(d) for id, d in rows.fetchall()}
 
 
 def delete(kind: str, id: str) -> None:
     with _lock:
-        _conn.execute("DELETE FROM docs WHERE kind=? AND id=?", (kind, id))
-        _conn.commit()
+        _connection.get().execute("DELETE FROM docs WHERE kind=? AND id=?", (kind, id))
+        _connection.get().commit()
 
 
 def delete_story(story: str) -> None:
     with _lock:
-        _conn.execute("DELETE FROM docs WHERE story=?", (story,))
-        _conn.commit()
+        _connection.get().execute("DELETE FROM docs WHERE story=?", (story,))
+        _connection.get().commit()
 
 
 def seed_if_empty() -> None:
-    if _conn.execute("SELECT 1 FROM docs LIMIT 1").fetchone():
+    if _connection.get().execute("SELECT 1 FROM docs LIMIT 1").fetchone():
         return
     d = json.loads(config.SEED_PATH.read_text())
     for s in d["stories"]:
@@ -97,6 +178,7 @@ def state() -> dict[str, Any]:
     stories = list(list_("story").values())
     stories.reverse()  # новые сверху
     return {
+        "discoveries": list_("discovery"),
         "user": d["user"],
         "types": d["types"],
         "stories": stories,

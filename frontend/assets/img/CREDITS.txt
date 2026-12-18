@@ -15,3 +15,6 @@ olkhon-winter.jpg — «Olkhon island in winter». Автор: Sergey Pesterev. 
   https://commons.wikimedia.org/wiki/File:Olkhon_island_in_winter.jpg
 listvyanka-winter.jpg — «Baikal Listvyanka Winter». Автор: Natonik. CC BY-SA 4.0.
   https://commons.wikimedia.org/wiki/File:Baikal_Listvyanka_Winter.jpg
+
+Обложка
+book-red.png — переплёт и снимок по умолчанию, созданы для «Помню» встроенным генератором изображений OpenAI.
