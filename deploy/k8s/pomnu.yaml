@@ -1,0 +1,151 @@
+# «Помню» на k3s (arklual-dev): публично, без пароля, https://pomnu.teleport.arklual.dev
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pomnu
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pomnu-data
+  namespace: pomnu
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: pomnu
+  labels: {app: pomnu}
+spec:
+  replicas: 1                # один процесс: SQLite и идемпотентность ответов рассчитаны на него
+  strategy: {type: Recreate}
+  revisionHistoryLimit: 5    # откат: kubectl -n pomnu rollout undo deploy/app
+  selector:
+    matchLabels: {app: pomnu}
+  template:
+    metadata:
+      labels: {app: pomnu}
+    spec:
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: app
+          image: docker.io/pomnu/app:0a82d66
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 8000, name: http}]
+          envFrom:
+            - secretRef: {name: pomnu-keys}
+          env:
+            - {name: LLM_PROVIDER, value: yandex}
+            - {name: YANDEX_MODEL, value: yandexgpt-5.1/latest}
+            - {name: YANDEX_LLM_BASE_URL, value: "https://llm.api.cloud.yandex.net/v1"}
+            - {name: STT_PROVIDER, value: yandex}
+            - {name: TTS_PROVIDER, value: yandex}
+            - {name: TTS_VOICE, value: alena}
+            - {name: MOCK, value: "0"}
+            - {name: AGENT_FALLBACK, value: "1"}
+            - {name: DB_PATH, value: backend/data/pomnu.sqlite3}
+            - {name: MEDIA_DIR, value: backend/data/media}
+          volumeMounts:
+            - {name: data, mountPath: /app/backend/data}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: pomnu-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: pomnu
+spec:
+  selector: {app: pomnu}
+  ports: [{port: 80, targetPort: http}]
+---
+# Резервная копия раз в сутки: SQLite через backup API (без остановки) + медиа, хранится 14 последних
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-script
+  namespace: pomnu
+data:
+  backup.py: |
+    # Копия всего тома: базы SQLite (общая, аккаунты, книги семей) — через backup API без остановки, остальное — как есть
+    import os, shutil, sqlite3, datetime
+    root = "/backups"
+    stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d-%H%M%S")
+    target = os.path.join(root, stamp)
+    count = 0
+    for folder, dirs, files in os.walk("/data"):
+        out = os.path.join(target, os.path.relpath(folder, "/data"))
+        os.makedirs(out, exist_ok=True)
+        for name in files:
+            if name.endswith("-wal") or name.endswith("-shm") or name.endswith("-journal"):
+                continue
+            path = os.path.join(folder, name)
+            with open(path, "rb") as f:
+                head = f.read(16)
+            if head == b"SQLite format 3\x00":
+                src = sqlite3.connect(path)
+                dst = sqlite3.connect(os.path.join(out, name))
+                src.backup(dst)
+                dst.close()
+                src.close()
+            else:
+                shutil.copy2(path, os.path.join(out, name))
+            count += 1
+    names = sorted(os.listdir(root))
+    while len(names) > 14:
+        shutil.rmtree(os.path.join(root, names.pop(0)))
+    print("backup ok", target, count, "files")
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: pomnu
+spec:
+  schedule: "0 0 * * *"      # 03:00 МСК
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: backup
+              image: docker.io/pomnu/app:0a82d66
+              imagePullPolicy: IfNotPresent
+              securityContext: {runAsUser: 0}
+              command: ["python", "/script/backup.py"]
+              volumeMounts:
+                - {name: data, mountPath: /data}
+                - {name: backups, mountPath: /backups}
+                - {name: script, mountPath: /script}
+          volumes:
+            - name: data
+              persistentVolumeClaim: {claimName: pomnu-data}
+            - name: backups
+              hostPath: {path: /srv/k3s/pomnu-backups, type: DirectoryOrCreate}
+            - name: script
+              configMap: {name: backup-script}

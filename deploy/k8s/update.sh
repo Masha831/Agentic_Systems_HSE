@@ -1,0 +1,20 @@
+#!/bin/sh
+# Обновление «Помню» на k3s до свежего main (или до указанной ветки/коммита).
+# Запуск на сервере: tsh ssh root@arklual-dev 'sh /root/pomnu-update.sh [ref]'
+# Откат: kubectl -n pomnu rollout undo deploy/app
+set -e
+REF=${1:-main}
+WORK=/root/pomnu-build
+rm -rf "$WORK" && mkdir -p "$WORK"
+curl -fsSL "https://codeload.github.com/Masha831/Agentic_Systems_HSE/tar.gz/$REF" | tar xz -C "$WORK" --strip-components=1
+SHA=$(curl -fsSL "https://api.github.com/repos/Masha831/Agentic_Systems_HSE/commits/$REF" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"][:7])')
+IMAGE=docker.io/pomnu/app:$SHA
+cd "$WORK"
+buildctl --addr unix:///run/buildkit/buildkitd.sock build --frontend dockerfile.v0 \
+  --local context=. --local dockerfile=. --opt build-arg:GIT_SHA="$SHA" \
+  --output type=image,name="$IMAGE"
+kubectl -n pomnu set image deploy/app app="$IMAGE"
+kubectl -n pomnu set image cronjob/backup backup="$IMAGE"
+kubectl -n pomnu rollout status deploy/app --timeout=180s
+curl -fsS https://pomnu.teleport.arklual.dev/api/health
+echo
