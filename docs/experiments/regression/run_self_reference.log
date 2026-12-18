@@ -1,0 +1,6 @@
+{"case": "self-correction", "people": [], "events": [], "question": "А что вы хотели передать этим автопортретом, какие мысли или чувства?", "errors": []}
+{"case": "stale-memory", "people": [], "events": [], "question": "А что за история стоит за этой шуткой о первой любви?", "errors": []}
+{"case": "real-person", "people": ["Лёша"], "events": ["Знакомство с Лёшей"], "question": "Как вы познакомились с Лёшей в школе?", "errors": []}
+{"case": "self-and-friend", "people": ["Нина"], "events": [], "question": "Как вы познакомились с Ниной в школе?", "errors": []}
+{"case": "metaphor", "people": [], "events": ["Игра на пианино"], "question": "А как вы начали заниматься музыкой?", "errors": []}
+5/5 passed; semantic questions still need human review.
