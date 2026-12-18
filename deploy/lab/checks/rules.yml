@@ -1,0 +1,31 @@
+rule_files: [/etc/prometheus/pomnu-rules.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'probe_success{job="public-web"}'
+        values: '1 0+0x7 1+0x4'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: PomnuPublicUnavailable
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PomnuPublicUnavailable
+        exp_alerts:
+          - exp_labels: {job: public-web, severity: critical, target: public}
+            exp_annotations: {summary: 'Public HTTPS or health probe is failing'}
+      - eval_time: 3m
+        alertname: PomnuPublicUnavailable
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'pomnu_public_mock{job="public-health"}'
+        values: '0 1 1 1 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PomnuUnexpectedMock
+        exp_alerts:
+          - exp_labels: {job: public-health, severity: critical, target: public}
+      - eval_time: 4m
+        alertname: PomnuUnexpectedMock
+        exp_alerts: []

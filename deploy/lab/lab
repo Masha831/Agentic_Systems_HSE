@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Local rehearsal only. No Docker socket in containers, remote runner or production credentials.
+set -euo pipefail
+cd "$(dirname "$0")"
+root=$(cd ../.. && pwd)
+LAB_USER="$(id -u):$(id -g)"
+export LAB_USER PYTHONDONTWRITEBYTECODE=1
+unset LAB_TAG LAB_VOLUME PYTHONOPTIMIZE
+compose() { docker compose --env-file /dev/null -p pomnu-sandbox -f compose.yaml "$@"; }
+fail() { echo "$*" >&2; exit 1; }
+mkdir -p .runtime/{states,dashboards,summary}
+exec 7>.runtime/lock
+flock -n 7 || fail 'Another sandbox operation is running'
+mode=${1:-help}
+case "$mode" in
+  monitor)
+    python3 ops/dashboard.py
+    compose up -d --no-deps loopback blackbox public-health release-status prometheus alerts grafana report page
+    exit ;;
+  down) compose down; exit ;;
+  check|release) ;;
+  drill|snapshot|resume) ;;
+  *) fail 'Usage: lab check|release FULL_SHA | monitor | resume | snapshot | drill | down' ;;
+esac
+
+# Active is a pair: immutable release tag and the exact data volume it used.
+active=.runtime/states/active
+prev='' oldvol=''
+if [[ -f $active ]]; then
+  read -r prev oldvol < "$active"
+  [[ $prev =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ && $oldvol =~ ^pomnu-sandbox-books-[0-9]+-[0-9]+$ ]] || fail 'Bad release state'
+fi
+stamp=$(date +%s)-$$
+if [[ $mode == drill || $mode == snapshot || $mode == resume ]]; then
+  [[ -n $prev ]] || fail 'Run a release first'
+  tag=$prev
+else
+  sha=${2:-}
+  [[ $sha =~ ^[0-9a-f]{40}$ ]] || fail 'Pass the full reviewed commit SHA'
+  # A Git archive carries its original commit through export-subst. Only use trusted archives.
+  revision=$(cat REVISION)
+  if [[ $revision == \$Format:* ]]; then
+    revision=$(git rev-parse HEAD)
+    [[ -z $(git -C "$root" status --porcelain -- backend frontend tests deploy/lab) ]] || fail 'Commit changes before a rehearsal'
+  fi
+  [[ $revision == "$sha" ]] || fail 'Unexpected revision'
+  tag=$sha-$stamp
+  image=pomnu-sandbox-app:$tag
+  # Explicit allowlist also works on Docker's legacy builder, which ignores Dockerfile.dockerignore.
+  tar -C "$root" --exclude='backend/data' --exclude='.env*' --exclude='node_modules' --exclude='__pycache__' \
+    -cf - backend frontend tests deploy/lab/overlay deploy/lab/Dockerfile |
+    docker build -f deploy/lab/Dockerfile --build-arg "GIT_SHA=${sha:0:7}" \
+      --label "org.opencontainers.image.revision=$sha" -t "$image" -
+  ops/check "$tag"
+  if [[ $mode == check ]]; then exit 0; fi
+fi
+# shellcheck source=ops/promote
+source ops/promote

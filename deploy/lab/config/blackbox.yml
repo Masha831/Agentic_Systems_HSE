@@ -1,0 +1,13 @@
+modules:
+  pomnu_home:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      preferred_ip_protocol: ip4
+      follow_redirects: false
+      valid_status_codes: [200]
+      fail_if_not_ssl: true
+      fail_if_body_not_matches_regexp:
+        - '(?i)<title>[^<]*Помню'
+        - 'assets/app[.]js'

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export LAB_TAG=$1 EXPECTED_VERSION=${1:0:7}
+image=pomnu-sandbox-app:$LAB_TAG
+isolated=(docker run --rm --network none --cpus=2 --memory=1g --cap-drop=ALL --security-opt=no-new-privileges)
+compose() { docker compose --env-file /dev/null -p pomnu-sandbox -f compose.yaml "$@"; }
+compose config -q
+"${isolated[@]}" -e MOCK=1 "$image" python -m unittest discover -s tests
+"${isolated[@]}" -i -e MOCK=1 "$image" python - <checks/telemetry.py
+project=$(cd ../.. && pwd)
+"${isolated[@]}" --user "$LAB_USER" -v "$project/tests:/project/tests:ro" \
+  -v "$project/frontend:/project/frontend:ro" -v "$project/backend/app/seed.json:/project/backend/app/seed.json:ro" \
+  -w /project node:22-slim sh -c 'node --test tests/*.cjs'
+"${isolated[@]}" --entrypoint /bin/promtool -v "$PWD/config:/config:ro" \
+  -v "$PWD/config/rules.yml:/etc/prometheus/pomnu-rules.yml:ro" prom/prometheus:v3.5.0 check config /config/prometheus.yml
+"${isolated[@]}" --entrypoint /bin/promtool -v "$PWD/config/rules.yml:/etc/prometheus/pomnu-rules.yml:ro" \
+  -v "$PWD/checks/rules.yml:/tests.yml:ro" prom/prometheus:v3.5.0 test rules /tests.yml
+"${isolated[@]}" --entrypoint /bin/amtool -v "$PWD/config/alerts.yml:/config.yml:ro" prom/alertmanager:v0.28.1 check-config /config.yml
+python3 -m unittest discover -s checks
+
+# Reuse the repository's three browser cases, replacing only their server fixture.
+# Keep browser dependencies outside the repository's own test tree.
+ui=$PWD/.runtime/ui
+mkdir -p "$ui"
+cp checks/ui/isolated.cjs ../../tests/browser/{welcome,accounts,interview_book}.cjs "$ui/"
+export NODE_PATH="$PWD/checks/ui/node_modules"
+node -e "require('playwright-core')"
+python3 - <<'PY'
+import wave
+with wave.open('.runtime/ui/silent.wav', 'wb') as audio:
+    audio.setparams((1, 2, 8000, 0, 'NONE', ''))
+    audio.writeframes(bytes(16000 * 12))
+PY
+compose up -d --no-deps loopback
+trap 'compose rm -sf candidate' EXIT
+compose up -d --no-deps candidate
+python3 checks/health.py candidate "$EXPECTED_VERSION"
+for suite in welcome accounts interview_book; do
+  timeout 130s node "$ui/$suite.cjs" | tee "$ui/$suite.log"
+  [[ $(grep -c '^PASS width=' "$ui/$suite.log") == 3 ]]
+done

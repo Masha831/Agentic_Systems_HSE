@@ -1,0 +1,66 @@
+# shellcheck shell=bash
+# Sourced by lab under its lock, after all candidate checks. Never upgrade a volume in place.
+state() {
+  local path=.runtime/states/$1
+  printf '%s\n' "$2" > "$path.next" && mv "$path.next" "$path"
+}
+start() {
+  LAB_TAG=$1 LAB_VOLUME=$2 compose up -d --no-deps --no-build app &&
+    python3 checks/health.py app "${1:0:7}"
+}
+if [[ $mode == resume ]]; then
+  compose up -d --no-deps loopback
+  start "$prev" "$oldvol"
+  exit 0
+fi
+switching=0
+recover() {
+  if ((switching)); then
+    if [[ -n $prev ]]; then
+      echo 'Restoring the previous image and original volume'
+      start "$prev" "$oldvol" || fail 'RESTORE FAILED'
+      state rollback_timestamp_seconds "$(date +%s)"
+    else
+      compose rm -sf app
+    fi
+  fi
+}
+trap 'rc=$?; if ((rc)); then recover; fi' EXIT
+trap 'exit 130' INT TERM
+if [[ $mode == release ]]; then state release_success 0; fi
+if [[ -z $prev && -n $(compose ps -aq app) ]]; then fail 'Active release state missing'; fi
+newvol=pomnu-sandbox-books-$stamp
+if [[ -n $prev ]]; then
+  python3 checks/health.py app "${prev:0:7}"
+  actual=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/backend/data"}}{{.Name}}{{end}}{{end}}' "$(compose ps -q app)")
+  [[ $actual == "$oldvol" ]] || fail 'Unexpected mounted volume'
+  switching=1
+  compose stop -t 15 app
+  backup=pomnu-sandbox-backup-$stamp
+  runner=(docker run --rm --network none --read-only --tmpfs /tmp:size=256m --memory=512m --cap-drop ALL -v "$PWD/ops/snapshot.py:/snapshot.py:ro")
+  "${runner[@]}" -v "$oldvol:/app/backend/data:ro" -v "$backup:/snap" "pomnu-sandbox-app:$prev" python /snapshot.py backup
+  state backup_timestamp_seconds "$(date +%s)"
+  state restore_test_timestamp_seconds "$(date +%s)"
+  if [[ $mode == snapshot ]]; then
+    start "$prev" "$oldvol"
+    switching=0
+    exit 0
+  fi
+  "${runner[@]}" -v "$newvol:/app/backend/data" -v "$backup:/snap:ro" "pomnu-sandbox-app:$tag" python /snapshot.py restore
+else
+  docker volume create "$newvol" >/dev/null
+fi
+switching=1
+start "$tag" "$newvol"
+if [[ $mode == drill ]]; then
+  if python3 checks/health.py app 0000000; then fail 'Gate accepted a wrong version'; fi
+  recover
+  switching=0
+  echo 'ROLLBACK DRILL PASSED'
+  exit 0
+fi
+python3 checks/scenario.py "$tag"
+state active "$tag $newvol"
+switching=0
+state release_success 1
+echo "Sandbox release verified: $tag"

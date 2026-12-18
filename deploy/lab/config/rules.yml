@@ -1,0 +1,27 @@
+groups:
+- name: pomnu
+  rules:
+  - alert: PomnuPublicUnavailable
+    expr: probe_success{job="public-web"} == 0 or pomnu_public_ready == 0 or up{job=~"public-.*"} == 0
+    for: 90s
+    labels: {severity: critical, target: public}
+    annotations: {summary: 'Public HTTPS or health probe is failing'}
+  - alert: PomnuUnexpectedMock
+    expr: pomnu_public_mock == 1 or pomnu_public_stt_mock == 1
+    for: 1m
+    labels: {severity: critical, target: public}
+  - alert: PomnuFallback
+    expr: increase(pomnu_public_fallbacks_total[10m]) > 0
+    labels: {severity: warning, target: public}
+  - alert: PomnuCertificateExpiry
+    expr: probe_ssl_earliest_cert_expiry{job="public-web"} - time() < 604800
+    for: 2m
+    labels: {severity: warning, target: public}
+  - alert: PomnuLocalUnavailable
+    expr: up{job=~"lab-.*"} == 0
+    for: 90s
+    labels: {severity: warning, target: lab}
+  - alert: PomnuLocalBackupStale
+    expr: time() - (pomnu_lab_backup_timestamp_seconds > 0) > 93600
+    for: 5m
+    labels: {severity: warning, target: lab}

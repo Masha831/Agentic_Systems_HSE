@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+- name: Pomnu
+  type: file
+  updateIntervalSeconds: 15
+  disableDeletion: true
+  allowUiUpdates: false
+  options:
+    path: /etc/pomnu-dashboards
