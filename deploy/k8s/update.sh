@@ -6,7 +6,8 @@ set -e
 REF=${1:-main}
 WORK=/root/pomnu-build
 rm -rf "$WORK" && mkdir -p "$WORK"
-curl -fsSL "https://codeload.github.com/Masha831/Agentic_Systems_HSE/tar.gz/$REF" | tar xz -C "$WORK" --strip-components=1
+curl -fsSL --retry 3 -o "$WORK.tgz" "https://codeload.github.com/Masha831/Agentic_Systems_HSE/tar.gz/$REF"
+tar xzf "$WORK.tgz" -C "$WORK" --strip-components=1
 SHA=$(curl -fsSL "https://api.github.com/repos/Masha831/Agentic_Systems_HSE/commits/$REF" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"][:7])')
 IMAGE=docker.io/pomnu/app:$SHA
 cd "$WORK"
